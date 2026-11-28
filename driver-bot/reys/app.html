@@ -110,8 +110,9 @@ input.sum:focus{outline:none;border-color:var(--accent)}
 .ic{display:inline-block;width:1.3em;height:1.3em;vertical-align:-.27em;background-repeat:no-repeat;flex:none}
 img.ic{object-fit:contain}
 .carmini{height:1.5em;width:3em;object-fit:contain;vertical-align:-.42em}
+.btn.mini .carmini{display:block;height:1.9em;width:3.8em;margin:-2px auto 1px}
 #main .btn .ic{width:2em;height:2em;vertical-align:-.62em;margin:-.2em .2em -.2em 0}
-#main .btn .ic.sm,#main .btn.mini .ic{width:1.3em;height:1.3em;vertical-align:-.27em;margin:0}
+#main .btn .ic.sm,#main .btn.mini .ic,#main .two .btn .ic{width:1.3em;height:1.3em;vertical-align:-.27em;margin:0}
 .card.shake{animation:shake .35s}.card.need{border-color:var(--debt);box-shadow:0 0 0 2px var(--debt) inset}
 @media (prefers-reduced-motion: reduce){.card.shake{animation:none}}
 .mic{position:fixed;right:max(14px, env(safe-area-inset-right, 0px));bottom:calc(104px + env(safe-area-inset-bottom, 0px));width:58px;height:58px;border-radius:50%;
@@ -192,7 +193,7 @@ function whereNow(){ const st = ["card", "pick", "reasons", "block", "problem", 
 /* ---------- мальовані значки ---------- */
 // Власник 28.11: «весь візуал — мальований». Екрани пишуться звичайними значками, а перед показом кожен, для якого
 // є картинка, замінюється нею. Немає картинки чи аркуш не завантажився — лишається звичайний значок, нічого не ламається.
-const ICONS = ["acct", "atpoint", "closed", "dmg", "mgr", "miss", "nomoney", "other", "refuse", "wrong"], ICOLS = 8, IHERO = [];
+const ICONS = ["acct", "alert", "atpoint", "back", "ban", "bolt", "box", "box-off", "box-on", "cash", "chat", "check", "chev", "closed", "cross", "dmg", "dot-green", "dot-red", "dot-white", "dot-yellow", "fast", "flag", "hair", "learn", "lock", "mgr", "mic", "miss", "moneybag", "moon", "nails", "next", "nomoney", "ok", "other", "pause", "pencil", "people", "person", "phone", "pin", "question", "receive", "refuse", "report", "send", "sheet", "spend", "stop", "truck", "van", "warn", "wrong"], ICOLS = 8, IHERO = ["flag", "moon", "lock", "learn"];
 const PIC = {"➖":"miss", "🔁":"wrong", "🧴💥":"dmg", "🙅":"refuse", "💳":"acct", "🤝":"mgr", "🤷⏳":"nomoney", "🔒":"closed", "📦🚪":"atpoint", "↪️":"other",
   "←":"back", "→":"next", "›":"chev", "⏩":"fast", "✔️":"check", "✖":"cross", "☐":"box-off", "☑️":"box-on", "✏️":"pencil", "❓":"question", "⏸":"pause",
   "🚚":"truck", "🚐":"van", "🏁":"flag", "📍":"pin", "📄":"sheet", "📋":"report", "🎓":"learn", "💵":"cash", "💰":"moneybag", "💸":"spend", "📦":"box",
@@ -230,10 +231,14 @@ function decorate(root){
     if (!host || !PICRE.test(t) || host.closest("textarea, script, style, #toast, .ic")) return;
     const big = parseFloat(getComputedStyle(host).fontSize) >= 40, frag = document.createDocumentFragment();
     let last = 0, m; PICRE.lastIndex = 0;
+    let done = 0;
     while ((m = PICRE.exec(t))) {
+      const name = PICBY[m[0].replace(/\uFE0F/g, "")];
+      if (name === "next" && host.closest(".btn.go")) continue;      // на зеленій кнопці стрілка лишається білою, як текст
       if (m.index > last) frag.append(t.slice(last, m.index));
-      frag.append(picEl(PICBY[m[0].replace(/\uFE0F/g, "")], big)); last = PICRE.lastIndex;
+      frag.append(picEl(name, big)); last = PICRE.lastIndex; done++;
     }
+    if (!done) return;                                               // нічого не замінили — вузол не чіпаємо (інакше спостерігач зациклиться)
     if (last < t.length) frag.append(t.slice(last));
     host.replaceChild(frag, n);
   });
