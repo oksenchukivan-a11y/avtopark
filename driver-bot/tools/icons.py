@@ -14,7 +14,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 CELL, COLS, PAD = 96, 8, 4
-HERO = ("flag", "moon", "lock", "learn")          # показуються великими — окремий файл 256 px
+HERO = ("flag", "moon", "lock", "learn", "cup")          # показуються великими — окремий файл 256 px
 MIRROR = ("truck",)                               # на смужці маршруту набір сам розвертає значок праворуч (як у звичайної 🚚, що дивиться ліворуч)
 
 

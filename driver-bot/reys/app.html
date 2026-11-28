@@ -331,6 +331,7 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u-scr{padding:12px 12px 8px}
 .u-head>.u-h2,.u-head>.u-h1{flex:1;min-width:0;line-height:1.2}
 .u-head>.u-link{margin-left:auto}
+.u-head>.u-cap{white-space:nowrap}
 .u-btn{padding-top:8px;padding-bottom:8px;line-height:1.2;text-align:center}
 .u-btn.left{font-size:16px;padding-left:14px;padding-right:14px}
 .u-btn.left>span:first-child{flex:1;min-width:0}
@@ -418,12 +419,12 @@ function whereNow(){ const st = ["card", "pick", "reasons", "block", "problem", 
 /* ---------- мальовані значки ---------- */
 // Власник 28.11: «весь візуал — мальований». Екрани пишуться звичайними значками, а перед показом кожен, для якого
 // є картинка, замінюється нею. Немає картинки чи аркуш не завантажився — лишається звичайний значок, нічого не ламається.
-const ICONS = ["acct", "alert", "atpoint", "back", "ban", "bolt", "box", "box-off", "box-on", "cash", "chat", "check", "chev", "closed", "cross", "dmg", "dot-green", "dot-red", "dot-white", "dot-yellow", "fast", "flag", "hair", "learn", "lock", "mgr", "mic", "miss", "moneybag", "moon", "nails", "next", "nomoney", "ok", "other", "pause", "pencil", "people", "person", "phone", "pin", "question", "receive", "refuse", "report", "send", "sheet", "spend", "stop", "truck", "van", "warn", "wrong"], ICOLS = 8, IHERO = ["flag", "moon", "lock", "learn"];
+const ICONS = ["acct", "alert", "atpoint", "back", "ban", "bolt", "box", "box-off", "box-on", "cash", "chat", "check", "chev", "closed", "cross", "cup", "dmg", "dot-green", "dot-red", "dot-white", "dot-yellow", "fast", "flag", "fuel", "hair", "learn", "lock", "medal-1", "medal-2", "medal-3", "mgr", "mic", "miss", "moneybag", "moon", "nails", "next", "nomoney", "ok", "other", "pause", "pencil", "people", "person", "phone", "pin", "question", "receive", "refuse", "report", "send", "sheet", "speed", "spend", "stop", "truck", "van", "warn", "wrong"], ICOLS = 8, IHERO = ["flag", "moon", "lock", "learn", "cup"];
 const PIC = {"➖":"miss", "🔁":"wrong", "🧴💥":"dmg", "🙅":"refuse", "💳":"acct", "🤝":"mgr", "🤷⏳":"nomoney", "🔒":"closed", "📦🚪":"atpoint", "↪️":"other",
   "←":"back", "→":"next", "›":"chev", "⏩":"fast", "✔️":"check", "✖":"cross", "☐":"box-off", "☑️":"box-on", "✏️":"pencil", "❓":"question", "⏸":"pause",
   "🚚":"truck", "🚐":"van", "🏁":"flag", "📍":"pin", "📄":"sheet", "📋":"report", "🎓":"learn", "💵":"cash", "💰":"moneybag", "💸":"spend", "📦":"box",
   "📤":"send", "📥":"receive", "📞":"phone", "💬":"chat", "👤":"person", "👥":"people", "🎤":"mic", "⚠️":"warn", "❗":"alert", "✅":"ok", "⛔":"stop", "🚫":"ban",
-  "🔐":"lock", "⚡":"bolt", "🌙":"moon", "⛽":"fuel", "🏎":"speed", "🏆":"cup", "🔴":"dot-red", "🟢":"dot-green", "🟡":"dot-yellow", "⚪":"dot-white", "💇‍♀️✂️":"hair", "💅":"nails"};
+  "🔐":"lock", "⚡":"bolt", "🌙":"moon", "⛽":"fuel", "🏎":"speed", "🏆":"cup", "🥇":"medal-1", "🥈":"medal-2", "🥉":"medal-3", "🔴":"dot-red", "🟢":"dot-green", "🟡":"dot-yellow", "⚪":"dot-white", "💇‍♀️✂️":"hair", "💅":"nails"};
 const picSheet = () => "img/icons.webp", picBig = name => "img/ic-" + name + ".webp";
 let PICRE = null; const PICBY = {};
 function picsOn(){             // вмикається, коли аркуш значків справді завантажився
@@ -595,7 +596,7 @@ function vRating(){
   if (!per) return [h + `<div class="u-card">Рейтингу ще немає.</div>`, [["back wide", "← Назад", "tomenu"]]];
   if (R.periods.length > 1) h += `<div class="u-togs seg">${R.periods.map((p, n) => `<button class="u-tog${n === (S.rper || 0) ? " on" : ""}" data-a="rper" data-n="${n}">${esc(p.label)}</button>`).join("")}</div>`;
   const [fuel] = rateOrder(per.rows, RATE[0]), top = fuel[0];
-  if (top) h += `<div class="u-card grn"><div class="u-eyebrow">🏆 Найекономніший · ${esc(per.label)}</div><div class="u-big">${esc(top.name)}</div><div class="u-sub">${n1(top.l100)} л на 100 км — найменше пального${fuel.length > 1 ? ` серед ${fuel.length}` : ""}</div></div>`;
+  if (top) h += `<div class="u-card grn"><div class="u-hero"><span style="font-size:44px;line-height:1">🏆</span><div><div class="u-eyebrow">Найекономніший · ${esc(per.label)}</div><div class="u-big">${esc(top.name)}</div></div></div><div class="u-sub">${n1(top.l100)} л на 100 км — найменше пального${fuel.length > 1 ? ` серед ${fuel.length}` : ""}</div></div>`;
   RATE.forEach(m => {
     const [have, none] = rateOrder(per.rows, m);
     if (!have.length) return;
