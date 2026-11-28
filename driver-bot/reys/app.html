@@ -93,7 +93,7 @@ input.sum:focus{outline:none;border-color:var(--accent)}
 .chip{padding:12px 16px;border-radius:999px;border:2px solid var(--line);background:var(--surface);font:inherit;font-weight:700;color:var(--ink)}
 .chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .chip.dim{opacity:.45}
-.np{display:inline-grid;place-items:center;min-width:1.75em;height:1.35em;padding:0 .25em;border-radius:.3em;background:#da291c;color:#fff;font-weight:800;font-size:.8em;letter-spacing:.02em;vertical-align:.08em}
+.np{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.24em}
 .tailchip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--bank-soft);color:var(--bank);font-weight:700;font-size:13px}
 textarea.note{width:100%;margin-top:10px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:500 17px system-ui;padding:12px}
 .btn.mini{min-height:52px;padding:8px 10px;font-size:15px;line-height:1.25}
@@ -378,7 +378,8 @@ function vVeh(){               // рішення власника 27.11: авт�
   });
   return [h, [["back", has ? "← Назад" : "← Меню", has ? "list" : "tomenu"], [S.veh.length ? "go" : "go off", has ? "Записати" : "Далі →", "saveveh"]]];
 }
-const NP = `<span class="np" aria-label="Нова пошта">НП</span>`;      // позначка Нової пошти: власник 28.11 — «емблемку вставити»
+// знак Нової пошти (власник 28.11); геометрія — з Wikimedia Commons, файл Nova_Poshta_2014_logo.svg
+const NP = `<svg class="np" viewBox="-80.59 -101.33 79.95 78.81" role="img" aria-label="Нова пошта"><g fill="#ed1c24"><path d="m -16.956696,-77.792282 c 0.2375,-0.075 0.55,0.075 0.8625,0.4875 0,0 0,0 14.1249996,13.825 0.825,0.825 0.825,2.075 0,2.6875 0,0 0,0 -14.1249996,14.0375 -0.3125,0.4125 -0.625,0.5125 -0.8625,0.3875 -0.2375,-0.125 -0.3875,-0.4875 -0.3875,-1.0125 l 0,-29.5125 c 0,-0.5125 0.15,-0.825 0.3875,-0.9 z"/><path d="m -41.119196,-100.82978 1,0 0.9625,0.4 c 0,0 0,0 14.5375,14.449998 0.625,0.825 0.4125,1.45 -0.625,1.45 0,0 0,0 -6.025,0 -1.0375,0 -1.8625,0.825 -1.8625,1.8625 0,0 0,0 0,10.725 0,1.0375 -0.8375,1.8625 -2.0875,1.8625 0,0 0,0 -10.5875,0 -1.0375,0 -1.875,-0.825 -1.875,-1.8625 0,0 0,0 0,-10.725 0,-1.0375 -0.825,-1.8625 -1.875,-1.8625 l -6.4375,0 c -1.0375,0 -1.25,-0.625 -0.625,-1.45 0,0 0,0 14.55,-14.449998 l 0.95,-0.4 z"/><path d="m -63.894196,-78.104782 c 0.2625,0.125 0.425,0.4875 0.425,1.0125 l 0,30.125 c 0,0.525 -0.1625,0.8375 -0.425,0.9375 -0.25,0.1 -0.6125,0 -1.0375,-0.3125 0,0 0,0 -14.3375,-14.45 -0.825,-0.6125 -0.825,-1.8625 0,-2.6875 0,0 0,0 14.3375,-14.2375 0.425,-0.4125 0.7875,-0.5125 1.0375,-0.3875 z"/><path d="m -45.806696,-54.392282 c 0,0 0,0 10.5875,0 1.25,0 2.0875,0.825 2.0875,1.8625 0,0 0,0 0,11.35 0,1.2375 0.825,2.0625 1.8625,2.0625 l 5.6125,0 c 1.0375,0 1.45,0.6125 0.625,1.2375 0,0 0,0 -14.125,14.2375 -0.425,0.4125 -0.9375,0.625 -1.4625,0.625 -0.5125,0 -1.0375,-0.2125 -1.45,-0.625 0,0 0,0 -14.125,-14.2375 -0.8375,-0.625 -0.425,-1.2375 0.6125,-1.2375 0,0 0,0 6.025,0 1.05,0 1.875,-0.825 1.875,-2.0625 0,0 0,0 0,-11.35 0,-1.0375 0.8375,-1.8625 1.875,-1.8625 z"/></g></svg>`;
 function postTxt(p){ return p ? `📤 ${p.sent} · 📥 ${p.received}` : "ще не вводив"; }
 function parcelsHtml(){        // місце під наступний етап: посилки, які мають прийти, з бланків замовлень
   const ps = S.parcels || [];
