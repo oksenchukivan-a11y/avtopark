@@ -98,6 +98,7 @@ input.sum:focus{outline:none;border-color:var(--accent)}
   background:var(--surface);color:var(--ink);font:inherit;text-align:center;min-height:132px}
 .cartile b{font-size:15px;line-height:1.2}
 .cartile .car{width:100%;max-width:150px;height:auto}
+.cartile .car.pic{max-width:168px;margin:2px 0 4px}.cartile .fb{display:contents}.cartile .fb[hidden]{display:none}
 .cartile.on{border-color:var(--accent);background:var(--accent-soft)}
 .cartile i{position:absolute;top:8px;right:8px;min-width:26px;height:26px;border-radius:13px;background:var(--accent);color:var(--on-accent);font-style:normal;font-weight:800;display:grid;place-items:center}
 .cars.ask .cartile{border-color:var(--accent);border-style:dashed}
@@ -406,6 +407,11 @@ function vExpense(){
   return [h, [["back", "← Назад", "list"], ["go", "Записати", "saveexp"]]];
 }
 function carName(code){ const v = (S.cfg.vehicles || []).find(x => x.code === code); return v ? v.name : code; }
+const carSrc = v => "img/" + v.img + ".webp";
+function carPic(v){            // мальована картинка авто; якщо її немає або не завантажилась — проста машинка свого кольору
+  if (!v.img) return carSvg(v);
+  return `<img class="car pic" src="${esc(carSrc(v))}" alt="" width="560" height="280" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="fb" hidden>${carSvg(v)}</span>`;
+}
 function carSvg(v){            // проста машинка збоку: колір кузова справжній, електричка — з блискавкою
   const c = v.color || "#e3e6e8", glass = "#b9d3e6", edge = "rgba(0,0,0,.28)";
   const van = v.kind !== "small";
@@ -425,7 +431,7 @@ function vVeh(){               // рішення власника 27–28.11: а
   let h = `<div class="count">🚐 ${has ? "Змінити авто" : "Яким авто їдеш?"}</div><div class="muted" id="vehhint">${has ? "Пересів — торкнись авто, на якому їдеш зараз. Помилився — торкнись ще раз, щоб зняти." : "Торкнись свого авто. Пересядеш за день — додаси ще одне."}</div><div class="cars${none ? " ask" : ""}">`;
   (S.cfg.vehicles || []).forEach(v => {
     const n = S.veh.indexOf(v.code);
-    h += `<button class="cartile${n >= 0 ? " on" : ""}" data-a="vehtoggle" data-c="${esc(v.code)}">${carSvg(v)}<b>${esc(v.name)}</b>${v.ev ? `<span class="small muted">⚡ електричка</span>` : ""}${n >= 0 ? `<i>${S.veh.length > 1 ? n + 1 : "✓"}</i>` : ""}</button>`;
+    h += `<button class="cartile${n >= 0 ? " on" : ""}" data-a="vehtoggle" data-c="${esc(v.code)}">${carPic(v)}<b>${esc(v.name)}</b>${v.ev ? `<span class="small muted">⚡ електричка</span>` : ""}${n >= 0 ? `<i>${S.veh.length > 1 ? n + 1 : "✓"}</i>` : ""}</button>`;
   });
   h += `</div>`;
   return [h, [["back", has ? "← Назад" : "← Меню", has ? (S.vehBack ? "today" : "list") : "tomenu"], [none ? "go soft" : "go", has ? "Записати" : "Далі →", "saveveh"]]];

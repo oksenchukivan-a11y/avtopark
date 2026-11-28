@@ -719,11 +719,23 @@ async def dial(request: web.Request):
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
+async def picture(request: web.Request):
+    """Картинки авто з теки img. Тільки свої файли за точною назвою; нічого особистого в них немає."""
+    name = request.match_info["name"]
+    path = os.path.join(daily.IMG_DIR, name)
+    if not re.fullmatch(r"[a-z0-9-]{1,40}\.webp", name) or not os.path.isfile(path):
+        raise web.HTTPNotFound()
+    with open(path, "rb") as f:
+        return web.Response(body=f.read(), content_type="image/webp", headers={
+            "Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
+
+
 def make_app() -> web.Application:
     app = web.Application(client_max_size=64 * 1024)
     app.router.add_get("/", page)
     app.router.add_post("/api", api)
     app.router.add_get("/t/{n}", dial)
+    app.router.add_get("/img/{name}", picture)
     return app
 
 

@@ -1315,6 +1315,17 @@ def test_same_icons_everywhere_fleet_looks_and_fast_forward():
                 assert (v["A"]["kind"], v["A"]["color"], v["A"]["ev"]) == ("van", "#2f9e55", False)
                 assert (v["B"]["kind"], v["B"]["ev"]) == ("small", False) and v["C"]["ev"] is True and v["C"]["color"] == "#e3e6e8"
                 assert daily.car_name("A") == "Renault Master" and daily.car_name("?") == "?"
+                # мальовані картинки: добираються за моделлю й кольором, бот може назвати свою або вимкнути
+                assert (v["A"]["img"], v["B"]["img"], v["C"]["img"]) == ("master-green", "kangoo-brown", "kangoo-ze")
+                look = lambda raw: daily.look("X", raw)["img"]                              # noqa: E731
+                assert look("Renault Master") == "master-white" and look({"name": "Fiat Ducato"}) == ""
+                assert look({"name": "Renault Master", "img": ""}) == "" and look({"name": "Щось", "img": "kangoo-ze"}) == "kangoo-ze"
+                assert look({"name": "Щось", "img": "../app"}) == "" and look({"name": "Щось", "img": "нема-такої"}) == ""
+                for name, code in (("master-green.webp", 200), ("kangoo-ze.webp", 200), ("nope.webp", 404), ("app.html", 404), ("..%2Fapp.html", 404)):
+                    r = await app.client.get("/img/" + name)
+                    assert r.status == code, (name, r.status)
+                    if code == 200:
+                        assert r.headers["Content-Type"] == "image/webp" and (await r.read())[:4] == b"RIFF"
                 await app.call("vehicle", codes=["A"])
                 await app.call("vehicle", codes=["A", "C"])                                # пересів
                 rid, r = store.open_run(ME)

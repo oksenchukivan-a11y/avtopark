@@ -62,7 +62,26 @@ def look(code, raw):
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         color = "#e3e6e8"
     ev = bool(d.get("ev")) if "ev" in d else any(x in low for x in ("z.e", "електро", "electric", "leaf"))
-    return {"code": str(code), "name": name, "kind": kind, "color": color, "ev": ev}
+    return {"code": str(code), "name": name, "kind": kind, "color": color, "ev": ev, "img": picture(d, low, color, ev)}
+
+
+IMG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "img")
+
+
+def picture(d, low, color, ev) -> str:
+    """Мальована картинка авто (власник 28.11: «предмети хай малює GPT»): назва файла з теки img без розширення.
+    Бот може назвати її сам ({"img": "master-green"}) або вимкнути ({"img": ""}); інакше добираємо за моделлю й кольором.
+    Немає картинки — застосунок малює просту машинку свого кольору, як раніше."""
+    if "img" in d:
+        name = str(d.get("img") or "")
+    elif "master" in low:
+        r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+        name = "master-green" if g > r + 20 and g > b + 20 else "master-white"
+    elif "kangoo" in low:
+        name = "kangoo-ze" if ev else "kangoo-brown"
+    else:
+        name = ""
+    return name if re.fullmatch(r"[a-z0-9-]{1,40}", name) and os.path.isfile(os.path.join(IMG_DIR, name + ".webp")) else ""
 
 
 def set_fleet(vehicles):
