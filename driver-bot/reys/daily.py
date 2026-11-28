@@ -227,22 +227,65 @@ async def enrich(run_id, run):
         if km:
             detail = km[1] if isinstance(km[1], str) else json.dumps(km[1], ensure_ascii=False)
             c.execute("UPDATE reys_daily SET km=?, km_detail=? WHERE run_id=?", (km[0], detail, run_id))
-    if os.environ.get("REYS_TO_REPORTS") == "1" and TO_REPORTS:
-        for r in rows(run_id=run_id):
-            if r["test"] or r["sent"]:
-                continue                                           # навчальні й пробні рейси в зарплату не йдуть ніколи
-            try:
-                # бот відповідає: 'written' — записав у старий звіт; 'checked' — водій уже заповнив його сам, лише звірено;
-                # нічого — не надіслано, рядок лишається з sent=0
-                how = await _call(TO_REPORTS, dict(r))
-                if how:
-                    with store.db() as c:
-                        c.execute("UPDATE reys_daily SET sent=1, sent_mode=? WHERE run_id=? AND tg_id=?",
-                                  (str(how)[:20], run_id, r["tg_id"]))
-                else:
-                    log.warning("reys: старий звіт рядок не прийняв (рейс %s, водій %s)", run_id, r["tg_id"])
-            except Exception:
-                log.exception("reys: рядок звіту за день не записано (рейс %s, водій %s)", run_id, r["tg_id"])
+    await push(run_id)
+
+
+async def push(run_id, amend=None):
+    """Запис у старий звіт (лише з REYS_TO_REPORTS=1). amend — що змінилось після здачі каси (зараз тільки 'post'):
+    тоді вже надісланий рядок іде ще раз із позначкою amend, і бот має замінити ним попередній, а не додати."""
+    if os.environ.get("REYS_TO_REPORTS") != "1" or not TO_REPORTS:
+        return
+    for r in rows(run_id=run_id):
+        if r["test"] or (r["sent"] and not amend):
+            continue                                               # навчальні й пробні рейси в зарплату не йдуть ніколи
+        try:
+            # бот відповідає: 'written' — записав у старий звіт; 'checked' — водій уже заповнив його сам, лише звірено;
+            # нічого — не надіслано, рядок лишається з sent=0
+            how = await _call(TO_REPORTS, dict(r, amend=amend) if r["sent"] and amend else dict(r))
+            if how:
+                with store.db() as c:
+                    c.execute("UPDATE reys_daily SET sent=1, sent_mode=? WHERE run_id=? AND tg_id=?",
+                              (str(how)[:20], run_id, r["tg_id"]))
+            else:
+                log.warning("reys: старий звіт рядок не прийняв (рейс %s, водій %s)", run_id, r["tg_id"])
+        except Exception:
+            log.exception("reys: рядок звіту за день не записано (рейс %s, водій %s)", run_id, r["tg_id"])
+
+
+def late(tg_id, day=None):
+    """Рейси, по яких ця людина сьогодні вже здала касу. Власник 28.11: з маршруту вертаються о другій-третій,
+    здають касу, а потім ще їдуть на пошту — тож пошту дня можна дописати й після здачі, до кінця дня."""
+    day = str(day or datetime.now().date())
+    with store.db() as c:
+        got = c.execute("SELECT run_id, route, share, boxes_sent, boxes_received FROM reys_daily WHERE tg_id=? "
+                        "AND substr(closed_at, 1, 10)=? ORDER BY closed_at DESC, run_id DESC", (tg_id, day)).fetchall()
+    full = lambda r, k: int(round((r[k] or 0) / (r["share"] or 1)))       # noqa: E731 — у рядку лежить частка водія
+    return [{"run": r["run_id"], "title": r["route"] or "", "sent": full(r, "boxes_sent"),
+             "received": full(r, "boxes_received")} for r in got]
+
+
+def amend_post(run_id, sent, received):
+    """Пошта після здачі каси: нові числа за рейс, кожному з екіпажу — його частка. Повертає (було, стало)."""
+    now = {"sent": _count(sent or 0, "Відправив", 3000), "received": _count(received or 0, "Отримав", 3000)}
+    run = store.closed(run_id)
+    was = {}
+    if run:                                                        # у самому рейсі теж — щоб підсумки не розходились
+        was = {k: (run.get("daily") or {}).get(k, 0) for k in ("sent", "received")}
+        run["post"] = dict(now)
+        if run.get("daily"):
+            run["daily"].update(now)
+        store.amend(run_id, run)
+    with store.db() as c:
+        c.execute("UPDATE reys_daily SET boxes_sent=ROUND(? * share, 2), boxes_received=ROUND(? * share, 2), ts=? "
+                  "WHERE run_id=?", (now["sent"], now["received"], store.now(), run_id))
+    return was, now
+
+
+def start_push(run_id, amend):
+    task = asyncio.get_running_loop().create_task(push(run_id, amend))
+    TASKS.add(task)
+    task.add_done_callback(TASKS.discard)
+    return task
 
 
 def start_enrich(run_id, run):

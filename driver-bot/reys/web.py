@@ -191,6 +191,8 @@ async def menu(uid, day=None, quick=False):
         sheets += [{"id": "sn:" + stem, "title": title} for stem, title in hd.snapshots()]
     run_id, run = store.open_run(uid)
     out = {"sheets": sheets, "note": note, "locked": bool(run and engine.has_marks(run) and not admin)}
+    if daily.enabled():
+        out["late"] = daily.late(uid)                             # касу здано, а на пошту ще поїде — дописує тут
     if admin:
         out["people"] = [{"id": t, "name": names.get(t, str(t))} for t in sorted(hd.TESTERS) if t != hd.ADMIN]
         out["crew_max"] = hd.CREW_MAX
@@ -475,10 +477,29 @@ async def a_post(uid, a):
     return {}
 
 
+async def a_post_late(uid, a):
+    """Пошта після здачі каси: тільки у своєму рейсі й тільки того ж дня. Кожна зміна — в журнал."""
+    if not daily.enabled():
+        raise Bad("Пошту ще не ввімкнено")
+    try:
+        run_id = int(a.get("run"))
+    except (TypeError, ValueError):
+        raise Bad("Рейс не знайдено") from None
+    if run_id not in {x["run"] for x in daily.late(uid)}:
+        raise Bad("Пошту можна дописати тільки в день рейсу")
+    try:
+        was, now = daily.amend_post(run_id, a.get("sent"), a.get("received"))
+    except ValueError as e:
+        raise Bad(str(e)) from None
+    store.log(run_id, uid, "post_late", was=was, **now)
+    daily.start_push(run_id, "post")
+    return {"menu": await menu(uid, quick=True)}
+
+
 async def a_parcels(uid, a):
     """Що сьогодні має прийти поштою — підказка над полем «Отримав»."""
-    run_id, run = _run(uid)
-    return {"parcels": await daily.expected(run.get("day", ""))}
+    run_id, run = store.open_run(uid)                             # після здачі каси рейсу вже немає — день сьогоднішній
+    return {"parcels": await daily.expected(run.get("day", "") if run else str(hd.today()))}
 
 
 NOTES_TABLE = "reys_notes"          # на сервері це спільна таблиця правок власника: назву задає REYS_NOTES_TABLE
@@ -533,7 +554,7 @@ async def a_close(uid, a, who=""):
     await after_close(uid, run, who)
     v = view.run_view(run)
     return {"done": {"hand": t["hand"], "cash": t["cash"], "spent": t["spent"], "unpaid": t["unpaid"],
-                     "title": v["title"], "crew": v["crew"]}, "run": None}
+                     "title": v["title"], "crew": v["crew"], "run": run_id if run.get("daily") else None}, "run": None}
 
 
 async def mgr_preview(bot, uid, run, who):
@@ -622,7 +643,7 @@ ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assig
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
            "fix": a_fix, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
-           "post": a_post, "parcels": a_parcels, "note": a_note, "skip": a_skip}
+           "post": a_post, "post_late": a_post_late, "parcels": a_parcels, "note": a_note, "skip": a_skip}
 
 
 # ---------- веб ----------

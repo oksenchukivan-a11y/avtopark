@@ -175,6 +175,19 @@ def close(run_id, run):
         raise Stale(run_id)
 
 
+def closed(run_id):
+    """Рейс, по якому касу вже здано (для дописів після здачі: пошта)."""
+    with db() as c:
+        r = c.execute("SELECT data, ver FROM reys_runs WHERE id=? AND status='closed'", (run_id,)).fetchone()
+    return _load(r) if r else None
+
+
+def amend(run_id, run):
+    """Допис у зданий рейс. Статус і час здачі не чіпаємо."""
+    with db() as c:
+        c.execute("UPDATE reys_runs SET data=? WHERE id=? AND status='closed'", (_dump(run), run_id))
+
+
 def log(run_id, tg_id, action, **payload):
     """Журнал: хто, коли і що натиснув. Нічого не стирається, навіть після «Виправити»."""
     with db() as c:

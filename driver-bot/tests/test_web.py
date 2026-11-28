@@ -1047,6 +1047,28 @@ def test_day_report_is_filled_at_cash_handover_and_split_for_crew():
                 assert photos == [(444, "F1", "AA1111AA", "подряпина на бампері")]
                 assert [m.chat_id for m in app.tg.session.sent[before:] if isinstance(m, SendPhoto)] == [ME]
                 assert daily.photo_wait(444) is None                                                   # друге фото вже не ловимо
+                # касу здано, а потім ще поїхали на пошту: дописати може кожен з екіпажу, того ж дня
+                late = (await app.call("menu", who=444))[1]["menu"]["late"]
+                assert [(x["run"], x["sent"], x["received"]) for x in late] == [(1, 1, 3)] and late[0]["title"]
+                assert (await app.call("menu", who=333))[1]["menu"]["late"][0]["run"] == 1
+                assert (await app.call("menu"))[1]["menu"]["late"] == []                               # власник у цьому рейсі не їхав
+                for who, args, word in ((ME, dict(run=1, sent=1, received=1), "день рейсу"), (444, dict(run="x"), "не знайдено"),
+                                        (444, dict(run=1, sent="багато", received=1), "число"), (444, dict(run=99, sent=1), "день рейсу")):
+                    j = (await app.call("post_late", who=who, **args))[1]
+                    assert not j["ok"] and word in j["msg"], (args, j["msg"])
+                j = (await app.call("post_late", who=444, run=1, sent=2, received=5))[1]
+                assert j["ok"] and [(x["sent"], x["received"]) for x in j["menu"]["late"]] == [(2, 5)]
+                await daily.drain()
+                assert [(r["boxes_sent"], r["boxes_received"], r["boxes"]) for r in daily.rows(run_id=1)] == [(1.0, 2.5, 3.5)] * 2
+                assert store.closed(1)["daily"]["received"] == 5 and store.closed(1)["post"] == {"sent": 2, "received": 5}
+                with store.db() as c:
+                    ev = [json.loads(r["payload"]) for r in c.execute("SELECT payload FROM reys_events WHERE action='post_late'")]
+                    assert c.execute("SELECT status FROM reys_runs WHERE id=1").fetchone()["status"] == "closed"
+                assert ev == [{"was": {"sent": 1, "received": 3}, "sent": 2, "received": 5}] and sent_rows == []
+                with store.db() as c:                                                                  # учорашній рейс уже не чіпаємо
+                    c.execute("UPDATE reys_daily SET closed_at='2020-01-01T15:00:00' WHERE run_id=1 AND tg_id=444")
+                assert (await app.call("menu", who=444))[1]["menu"]["late"] == []
+                assert not (await app.call("post_late", who=444, run=1, sent=9, received=9))[1]["ok"]
                 # один водій, прапорець увімкнено: рядок іде в старий звіт рівно раз; пробний рейс власника — ніколи
                 os.environ["REYS_TO_REPORTS"] = "1"
                 await app.call("assign", id="1c:" + OTHER, to=333)
@@ -1059,6 +1081,11 @@ def test_day_report_is_filled_at_cash_handover_and_split_for_crew():
                                                 sent_rows[0]["vehicle"], sent_rows[0]["boxes_received"]) == \
                     (333, 12, 1.0, "BB2222BB,AA1111AA", 0)
                 assert [(r["sent"], r["sent_mode"]) for r in daily.rows(run_id=2)] == [(1, "written")]
+                # пошта після каси, коли рядок уже пішов у старий звіт: іде ще раз із позначкою amend — бот замінює, а не додає
+                assert (await app.call("post_late", who=333, run=2, sent=4, received=0))[1]["ok"]
+                await daily.drain()
+                assert len(sent_rows) == 2 and (sent_rows[1]["amend"], sent_rows[1]["boxes_sent"], sent_rows[1]["boxes"]) == ("post", 4, 12)
+                assert "amend" not in sent_rows[0]
                 for mode, want in (("checked", (1, "checked")), (None, (0, None))):   # водій заповнив сам / бот не прийняв
                     MODE[0] = mode
                     with store.db() as c:
@@ -1073,6 +1100,11 @@ def test_day_report_is_filled_at_cash_handover_and_split_for_crew():
                 assert (await app.call("close", daily={"boxes": 1, "ok": True}))[1]["ok"]
                 await daily.drain()
                 assert len(sent_rows) == 1 and [r["test"] for r in daily.rows(run_id=3)] == [1]
+                done = (await app.call("menu"))[1]["menu"]["late"]                                     # пробний рейс власника: клацати можна,
+                assert [x["run"] for x in done] == [3]
+                assert (await app.call("post_late", run=3, sent=1, received=1))[1]["ok"]              # у старий звіт не йде ніколи
+                await daily.drain()
+                assert len(sent_rows) == 1 and daily.rows(run_id=3)[0]["boxes_sent"] == 1
                 assert len(daily.rows(day=handlers.today())) == 4
             finally:
                 os.environ.pop("REYS_TO_REPORTS", None)

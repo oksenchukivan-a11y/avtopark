@@ -105,6 +105,9 @@ input.sum:focus{outline:none;border-color:var(--accent)}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @media (prefers-reduced-motion: reduce){.cars.shake{animation:none}}
 .btn.go.soft{opacity:.55}
+.np{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.24em}
+.card.shake{animation:shake .35s}.card.need{border-color:var(--debt);box-shadow:0 0 0 2px var(--debt) inset}
+@media (prefers-reduced-motion: reduce){.card.shake{animation:none}}
 .mic{position:fixed;right:max(14px, env(safe-area-inset-right, 0px));bottom:calc(104px + env(safe-area-inset-bottom, 0px));width:58px;height:58px;border-radius:50%;
   border:2px solid var(--line);background:var(--surface);color:var(--ink);font-size:26px;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:30}
 .notebox{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:2px solid var(--line);border-radius:18px 18px 0 0;
@@ -116,7 +119,7 @@ textarea.note{width:100%;margin-top:10px;border-radius:14px;border:2px solid var
 .btn.mini{min-height:52px;padding:8px 10px;font-size:15px;line-height:1.25}
 .linkish{display:block;background:none;border:0;padding:0;text-align:left;font:inherit;text-decoration:underline dotted}
 .x{border:0;background:none;font-size:20px;color:var(--debt);padding:4px 8px}
-.toast{position:fixed;left:16px;right:16px;bottom:calc(100px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:14px 16px;border-radius:14px;font-weight:700;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(172px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:14px 16px;border-radius:14px;font-weight:700;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.on{opacity:1}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:8}
 .sheet>div{width:100%;background:var(--bg);border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
@@ -233,7 +236,13 @@ function vMenu(){
     }
   });
   h += `<button class="btn left" data-a="start" data-id="demo"><span>🎓 Навчальний рейс</span><span>›</span></button>`;
+  h += lateHtml(m.late);
   return [h, S.run ? [["back", "← Назад", "list"]] : []];
+}
+function lateHtml(late){        // касу здано, а день ще не скінчився: пошту можна дописати
+  if (!late || !late.length) return "";
+  return `<div class="muted" style="margin-top:14px">Касу здано сьогодні</div>` + late.map(l =>
+    `<button class="btn left" data-a="latepost" data-run="${l.run}"><span><b>${NP} Пошта після рейсу</b><br><span class="small muted" style="font-weight:500">${esc(l.title)} · 📤 ${l.sent} · 📥 ${l.received}<br>їздив на пошту після каси — допиши тут</span></span><span>›</span></button>`).join("");
 }
 function rowHtml(st){
   const sub = [];
@@ -263,7 +272,7 @@ function vList(){
   const pct = t.stops ? Math.round(100 * (t.stops - todo.length) / t.stops) : 100;
   let h = `<div class="top"><h1>${esc(r.title)}</h1><button class="icon" data-a="menu">⋯</button></div>
   ${S.cfg.daily && (r.vehicles || []).length ? `<div class="two" style="margin:-4px 0 10px"><button class="btn mini" data-a="veh"><span>🚐 ${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}<br><span class="small muted">змінити авто</span></span></button>
-    <button class="btn mini" data-a="post"><span>${POST} Пошта<br><span class="small muted">${postTxt(r.post)}</span></span></button></div>` : ""}
+    <button class="btn mini" data-a="post"><span>${NP} Пошта<br><span class="small muted">${postTxt(r.post)}</span></span></button></div>` : ""}
   ${r.crew && r.crew.length > 1 ? `<div class="small muted" style="margin:-6px 0 10px">👥 ${esc(r.crew.join(" + "))} · рейс і каса спільні, усе навпіл</div>` : ""}
   <div class="card"><div class="count">${todo.length ? `Лишилось ${todo.length} з ${t.stops}` : "Усі точки відмічено"}</div>
     <div class="track"><i></i><u style="width:${pct}%"></u><s style="left:${Math.min(96, Math.max(4, pct))}%">🚚</s><em>🏁</em></div></div>
@@ -419,9 +428,9 @@ function vVeh(){               // рішення власника 27–28.11: а
     h += `<button class="cartile${n >= 0 ? " on" : ""}" data-a="vehtoggle" data-c="${esc(v.code)}">${carSvg(v)}<b>${esc(v.name)}</b>${v.ev ? `<span class="small muted">⚡ електричка</span>` : ""}${n >= 0 ? `<i>${S.veh.length > 1 ? n + 1 : "✓"}</i>` : ""}</button>`;
   });
   h += `</div>`;
-  return [h, [["back", has ? "← Назад" : "← Меню", has ? "list" : "tomenu"], [none ? "go soft" : "go", has ? "Записати" : "Далі →", "saveveh"]]];
+  return [h, [["back", has ? "← Назад" : "← Меню", has ? (S.vehBack ? "today" : "list") : "tomenu"], [none ? "go soft" : "go", has ? "Записати" : "Далі →", "saveveh"]]];
 }
-const POST = "📮";            // власник 28.11: пошта буває різна (НП, Delivery, Укрпошта) — значок загальний
+const NP = `<svg class="np" viewBox="-80.59 -101.33 79.95 78.81" role="img" aria-label="Нова пошта"><g fill="#ed1c24"><path d="m -16.956696,-77.792282 c 0.2375,-0.075 0.55,0.075 0.8625,0.4875 0,0 0,0 14.1249996,13.825 0.825,0.825 0.825,2.075 0,2.6875 0,0 0,0 -14.1249996,14.0375 -0.3125,0.4125 -0.625,0.5125 -0.8625,0.3875 -0.2375,-0.125 -0.3875,-0.4875 -0.3875,-1.0125 l 0,-29.5125 c 0,-0.5125 0.15,-0.825 0.3875,-0.9 z"/><path d="m -41.119196,-100.82978 1,0 0.9625,0.4 c 0,0 0,0 14.5375,14.449998 0.625,0.825 0.4125,1.45 -0.625,1.45 0,0 0,0 -6.025,0 -1.0375,0 -1.8625,0.825 -1.8625,1.8625 0,0 0,0 0,10.725 0,1.0375 -0.8375,1.8625 -2.0875,1.8625 0,0 0,0 -10.5875,0 -1.0375,0 -1.875,-0.825 -1.875,-1.8625 0,0 0,0 0,-10.725 0,-1.0375 -0.825,-1.8625 -1.875,-1.8625 l -6.4375,0 c -1.0375,0 -1.25,-0.625 -0.625,-1.45 0,0 0,0 14.55,-14.449998 l 0.95,-0.4 z"/><path d="m -63.894196,-78.104782 c 0.2625,0.125 0.425,0.4875 0.425,1.0125 l 0,30.125 c 0,0.525 -0.1625,0.8375 -0.425,0.9375 -0.25,0.1 -0.6125,0 -1.0375,-0.3125 0,0 0,0 -14.3375,-14.45 -0.825,-0.6125 -0.825,-1.8625 0,-2.6875 0,0 0,0 14.3375,-14.2375 0.425,-0.4125 0.7875,-0.5125 1.0375,-0.3875 z"/><path d="m -45.806696,-54.392282 c 0,0 0,0 10.5875,0 1.25,0 2.0875,0.825 2.0875,1.8625 0,0 0,0 0,11.35 0,1.2375 0.825,2.0625 1.8625,2.0625 l 5.6125,0 c 1.0375,0 1.45,0.6125 0.625,1.2375 0,0 0,0 -14.125,14.2375 -0.425,0.4125 -0.9375,0.625 -1.4625,0.625 -0.5125,0 -1.0375,-0.2125 -1.45,-0.625 0,0 0,0 -14.125,-14.2375 -0.8375,-0.625 -0.425,-1.2375 0.6125,-1.2375 0,0 0,0 6.025,0 1.05,0 1.875,-0.825 1.875,-2.0625 0,0 0,0 0,-11.35 0,-1.0375 0.8375,-1.8625 1.875,-1.8625 z"/></g></svg>`;      // власник 28.11: «просто емблему Нової пошти встав, щоб розуміли зразу» — знак є, слів «Нова пошта» немає
 function postTxt(p){ return p ? `📤 ${p.sent} · 📥 ${p.received}` : "ще не вводив"; }
 function parcelsHtml(){        // місце під наступний етап: посилки, які мають прийти, з бланків замовлень
   const ps = S.parcels || [];
@@ -429,23 +438,24 @@ function parcelsHtml(){        // місце під наступний етап:
   return `<div class="card wait"><b class="h">Сьогодні має прийти: ${ps.reduce((a, p) => a + (p.places || 0), 0)}</b>${ps.map(p => `<div class="line"><span>${esc(p.supplier)}${p.ttn ? ` · <span class="muted">${esc(p.ttn)}</span>` : ""}</span><span>${p.places || ""}</span></div>`).join("")}</div>`;
 }
 function vPost(){              // рішення власника 27.11: пошта двома числами й будь-коли — отримують зранку або в кінці маршруту
-  if (!S.post) { const p = S.run.post || {}; S.post = {sent: p.sent ? String(p.sent) : "", received: p.received ? String(p.received) : ""}; }
-  const h = `<div class="count">${POST} Пошта за сьогодні</div><div class="muted">Скільки ящиків разом за день. Можна дописати пізніше.</div>
+  if (!S.post) { const p = (S.late ? S.late : S.run.post) || {}; S.post = {sent: p.sent ? String(p.sent) : "", received: p.received ? String(p.received) : ""}; }
+  const h = `<div class="count">${NP} Пошта за сьогодні</div><div class="muted">${S.late ? `Касу по рейсу «${esc(S.late.title)}» вже здано — тут тільки пошта. Впиши, скільки вийшло разом за день.` : "Скільки ящиків разом за день. Можна дописати пізніше."}</div>
     <div class="card"><b class="h">📤 Відправив</b><input class="sum" id="psent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.sent)}"></div>
     ${parcelsHtml()}
     <div class="card"><b class="h">📥 Отримав</b><input class="sum" id="precv" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.received)}"></div>`;
-  return [h, [["back", "← Назад", "list"], ["go", "Записати", "savepost"]]];
+  return [h, [["back", "← Назад", S.late ? "unlate" : "list"], ["go", "Записати", "savepost"]]];
 }
 function newDay(){ const p = S.run.post || {}; return {boxes:"", sent: p.sent ? String(p.sent) : "", received: p.received ? String(p.received) : "", ok:null, car:"", desc:""}; }
 function vDay(){               // те, що раніше було вечірньою анкетою: ящики, пошта, стан авто
   if (!S.day) S.day = newDay();
   const d = S.day, cars = S.run.vehicles || [];
   let h = `<div class="count">📋 Звіт за день</div><div class="muted">Точки, кілометри й штуки порахуються самі</div>
-    <div class="card"><b class="h">📦 Скільки ящиків розвіз?</b><input class="sum" id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div>
-    <div class="card"><b class="h">${POST} Пошта: перевір</b><div class="two">
+    <div class="card" id="c-boxes"><b class="h">📦 Скільки ящиків розвіз?</b><input class="sum" id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div>
+    <div class="card"><b class="h">${NP} Пошта: перевір</b><div class="two">
       <div><div class="small muted">📤 Відправив</div><input class="sum" id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div>
-      <div><div class="small muted">📥 Отримав</div><input class="sum" id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div>
-    <div class="card"><b class="h">🚐 ${esc(cars.map(carName).join(", "))}</b>
+      <div><div class="small muted">📥 Отримав</div><input class="sum" id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div>
+      <div class="small muted" style="margin-top:8px">Ще поїдеш на пошту після каси? Здавай зараз, а пошту допишеш потім — кнопка буде в меню до кінця дня.</div></div>
+    <div class="card" id="c-car"><div class="line" style="border:0;padding:0"><b class="h">🚐 ${esc(cars.map(carName).join(", "))}</b><button class="chip" data-a="vehfromday">змінити</button></div>
       <div class="two"><button class="btn${d.ok === true ? " go" : ""}" data-a="dayok" data-v="1"><span>✅ В порядку</span></button>
       <button class="btn${d.ok === false ? " red" : ""}" data-a="dayok" data-v="0"><span>⚠️ Пошкодження</span></button></div>`;
   if (d.ok === false) {
@@ -453,13 +463,20 @@ function vDay(){               // те, що раніше було вечірн�
     h += `<textarea class="note" id="desc" rows="3" placeholder="Що сталось? Фото надішлеш у чат після здачі каси">${esc(d.desc)}</textarea>`;
   }
   h += `</div>`;
-  const ready = d.boxes !== "" && d.ok !== null && (d.ok || (d.desc.trim().length > 2 && (cars.length === 1 || d.car)));
-  return [h, [["back", "← Назад", "close"], [ready ? "go" : "go off", `🏁 Здаю касу<br>${money(S.run.totals.hand)}`, "hand"]]];
+  return [h, [["back", "← Назад", "close"], [dayNeed() ? "go soft" : "go", `🏁 Здаю касу<br>${money(S.run.totals.hand)}`, "hand"]]];
+}
+function dayNeed(){            // чого ще бракує у звіті за день: [що сказати, яку картку підсвітити] або null
+  const d = S.day, cars = S.run.vehicles || [];
+  if (d.boxes === "") return ["Впиши, скільки ящиків розвіз", "c-boxes"];
+  if (d.ok === null) return ["Познач: авто в порядку чи є пошкодження", "c-car"];
+  if (!d.ok && cars.length > 1 && !d.car) return ["Вибери, яке авто пошкоджено", "c-car"];
+  if (!d.ok && d.desc.trim().length < 3) return ["Опиши пошкодження кількома словами", "c-car"];
+  return null;
 }
 function updDay(){             // поля не перемальовуємо, щоб клавіатура не стрибала — оновлюємо тільки кнопку
-  const d = S.day, cars = S.run.vehicles || [], b = document.querySelector('#dock [data-a="hand"]');
-  const ready = d.boxes !== "" && d.ok !== null && (d.ok || (d.desc.trim().length > 2 && (cars.length === 1 || d.car)));
-  if (b) { b.disabled = !ready; b.classList.toggle("off", !ready); }
+  const b = document.querySelector('#dock [data-a="hand"]');
+  if (b) b.classList.toggle("soft", !!dayNeed());
+  document.querySelectorAll(".card.need").forEach(c => c.classList.remove("need"));
 }
 function vClose(){
   const r = S.run, t = r.totals;
@@ -475,7 +492,8 @@ function vClose(){
 }
 function vDone(){
   const d = S.done;
-  return [`<div class="center"><div style="font-size:64px">🏁</div><div class="count">Касу здано</div><div class="big">${money(d.hand)}</div><div class="muted">${esc(d.title)}</div>${d.crew && d.crew.length > 1 ? `<div class="muted">👥 ${esc(d.crew.join(" + "))} · усе навпіл</div>` : ""}</div>`, [["go", "Готово", "exit"]]];
+  return [`<div class="center"><div style="font-size:64px">🏁</div><div class="count">Касу здано</div><div class="big">${money(d.hand)}</div><div class="muted">${esc(d.title)}</div>${d.crew && d.crew.length > 1 ? `<div class="muted">👥 ${esc(d.crew.join(" + "))} · усе навпіл</div>` : ""}</div>
+    ${d.run && S.cfg.daily ? `<button class="btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="small muted" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span><span>›</span></button>` : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="center"><div style="font-size:56px">🌙</div><p class="count">${esc(S.shut)}</p></div>`, []]; }
 const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost};
@@ -489,7 +507,7 @@ function drawDock(dock){
   }).join("");
 }
 function render(keep){
-  if (!["done", "menu", "shut"].includes(S.scr) && !S.run) S.scr = "menu";
+  if (!["done", "menu", "shut"].includes(S.scr) && !S.run && !(S.scr === "post" && S.late)) S.scr = "menu";
   if (S.scr === "list" && S.cfg.daily && S.run && !(S.run.vehicles || []).length) S.scr = "veh";   // спершу — яким авто
   const y = keep ? window.scrollY : 0, focus = keep && document.activeElement && document.activeElement.id === "sum";
   const [html, dock] = V[S.scr]();
@@ -554,12 +572,33 @@ const A = {
   saveexp: async () => { if (await api("expense", {sum:S.sum, kind:S.exp})) { S.sum = ""; toast("Записано"); go("list"); } },
   expdel: async d => { await api("expense_del", {k:+d.k}); render(true); },
   hand: async () => {
+    const need = S.scr === "day" && S.day ? dayNeed() : null;
+    if (need) {                // власник 28.11: «не дає далі» — кнопка жива й каже, чого бракує
+      toast(need[0]); buzz("error");
+      const c = $(need[1]);
+      if (c) { c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake", "need"); c.scrollIntoView({block:"center", behavior:"smooth"});
+        const i = need[1] === "c-boxes" ? $("boxes") : (need[0].startsWith("Опиши") ? $("desc") : null); if (i) i.focus({preventScroll:true}); }
+      return;
+    }
     const d = S.day, args = S.cfg.daily && d ? {daily:{boxes:d.boxes, sent:d.sent || "0", received:d.received || "0", ok:d.ok, car:d.car, desc:d.desc}} : {};
     const j = await api("close", args);
     if (j) { S.done = j.done; S.day = null; S.veh = null; buzz("success"); go("done"); } },
-  veh: () => { S.veh = null; go("veh"); },
+  veh: () => { S.veh = null; S.vehBack = null; go("veh"); },
+  vehfromday: () => { S.veh = null; S.vehBack = "day"; go("veh"); },
   post: async () => { S.post = null; S.parcels = []; go("post"); const j = await api("parcels"); if (j && j.parcels && j.parcels.length && S.scr === "post") { S.parcels = j.parcels; render(true); } },
-  savepost: async () => { if (await api("post", {sent:S.post.sent || "0", received:S.post.received || "0"})) { S.post = null; S.day = null; toast("Записано"); go("list"); } else render(true); },
+  savepost: async () => {
+    if (S.late) {              // касу вже здано: дописуємо пошту в зданий рейс
+      if (await api("post_late", {run:S.late.run, sent:S.post.sent || "0", received:S.post.received || "0"})) { S.post = null; S.late = null; buzz("success"); toast("Пошту дописано"); go("menu"); } else render(true);
+      return;
+    }
+    if (await api("post", {sent:S.post.sent || "0", received:S.post.received || "0"})) { S.post = null; S.day = null; toast("Записано"); go("list"); } else render(true); },
+  latepost: async d => {       // власник 28.11: з маршруту вертаються о 14–15, здають касу, а потім ще їдуть на пошту
+    let x = ((S.menu && S.menu.late) || []).find(l => String(l.run) === d.run);
+    if (!x) { const j = await api("menu"); x = j && (j.menu.late || []).find(l => String(l.run) === d.run); }
+    if (!x) return toast("Пошту можна дописати тільки в день рейсу");
+    S.late = x; S.post = null; S.parcels = []; go("post");
+    const j = await api("parcels"); if (j && j.parcels && j.parcels.length && S.scr === "post") { S.parcels = j.parcels; render(true); } },
+  unlate: async () => { S.late = null; S.post = null; if (!S.menu) await api("menu"); go("menu"); },
   vehtoggle: d => { S.veh = S.veh.includes(d.c) ? S.veh.filter(x => x !== d.c) : S.veh.concat(d.c); render(true); },
   saveveh: async () => {
     if (!S.veh.length) {       // кнопка жива: підказує, що зробити, а не мовчить
@@ -567,13 +606,13 @@ const A = {
       const box = document.querySelector(".cars"); if (box) { box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake"); }
       return;
     }
-    if (await api("vehicle", {codes:S.veh})) { S.veh = null; go("list"); } else render(true); },
+    if (await api("vehicle", {codes:S.veh})) { const to = S.vehBack || "list"; S.veh = null; S.vehBack = null; if (S.day) S.day.car = ""; go(to); } else render(true); },
   tomenu: async () => { if (await api("menu")) { S.veh = null; S.scr = "menu"; render(); } },
   today: () => go("day"),
   skip: async () => { if (await api("skip")) { toast("Точки відмічено — можна здавати касу"); go("list"); } },
   dayok: d => { S.day.ok = d.v === "1"; render(true); },
   daycar: d => { S.day.car = d.c; render(true); },
-  exit: () => { tg && tg.close ? tg.close() : go("menu"); },
+  exit: async () => { if (tg && tg.close) return tg.close(); await api("menu"); go("menu"); },
   // правка власника просто з екрана: кружечок → поле (фокус одразу, щоб на клавіатурі був мікрофон) → «Надіслати»
   note: () => { $("notewhere").textContent = "Правка до екрана: " + whereNow(); $("note").hidden = false; $("mic").hidden = true; $("notetext").focus(); },
   noteclose: () => { $("note").hidden = true; $("mic").hidden = !S.cfg.admin; },
@@ -608,7 +647,7 @@ document.addEventListener("input", ev => { if (ev.target.id === "sum") { S.sum =
       document.documentElement.dataset.theme = tg.colorScheme === "dark" ? "dark" : "light";
       const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
       tg.setHeaderColor && tg.setHeaderColor(bg); tg.setBackgroundColor && tg.setBackgroundColor(bg);
-      tg.BackButton.onClick(() => { if (BACK[S.scr]) go(BACK[S.scr]); else if (S.scr === "menu" && S.run) go("list"); });
+      tg.BackButton.onClick(() => { if (S.scr === "post" && S.late) A.unlate(); else if (S.scr === "veh" && S.vehBack) go(S.vehBack); else if (BACK[S.scr]) go(BACK[S.scr]); else if (S.scr === "menu" && S.run) go("list"); });
     }
   } catch(e){}
   const j = await api("state");
