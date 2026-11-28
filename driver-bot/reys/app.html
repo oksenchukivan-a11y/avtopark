@@ -93,6 +93,7 @@ input.sum:focus{outline:none;border-color:var(--accent)}
 .chip{padding:12px 16px;border-radius:999px;border:2px solid var(--line);background:var(--surface);font:inherit;font-weight:700;color:var(--ink)}
 .chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .chip.dim{opacity:.45}
+.np{display:inline-grid;place-items:center;min-width:1.75em;height:1.35em;padding:0 .25em;border-radius:.3em;background:#da291c;color:#fff;font-weight:800;font-size:.8em;letter-spacing:.02em;vertical-align:.08em}
 .tailchip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--bank-soft);color:var(--bank);font-weight:700;font-size:13px}
 textarea.note{width:100%;margin-top:10px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:500 17px system-ui;padding:12px}
 .btn.mini{min-height:52px;padding:8px 10px;font-size:15px;line-height:1.25}
@@ -229,7 +230,7 @@ function vList(){
   const pct = t.stops ? Math.round(100 * (t.stops - todo.length) / t.stops) : 100;
   let h = `<div class="top"><h1>${esc(r.title)}</h1><button class="icon" data-a="menu">⋯</button></div>
   ${S.cfg.daily && (r.vehicles || []).length ? `<div class="two" style="margin:-4px 0 10px"><button class="btn mini" data-a="veh"><span>🚐 ${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}<br><span class="small muted">змінити авто</span></span></button>
-    <button class="btn mini" data-a="post"><span>📮 Пошта<br><span class="small muted">${postTxt(r.post)}</span></span></button></div>` : ""}
+    <button class="btn mini" data-a="post"><span>${NP} Пошта<br><span class="small muted">${postTxt(r.post)}</span></span></button></div>` : ""}
   ${r.crew && r.crew.length > 1 ? `<div class="small muted" style="margin:-6px 0 10px">👥 ${esc(r.crew.join(" + "))} · рейс і каса спільні, усе навпіл</div>` : ""}
   <div class="card"><div class="count">${todo.length ? `Лишилось ${todo.length} з ${t.stops}` : "Усі точки відмічено"}</div>
     <div class="track"><i></i><u style="width:${pct}%"></u><s style="left:${Math.min(96, Math.max(4, pct))}%">🚚</s><em>🏁</em></div></div>
@@ -377,6 +378,7 @@ function vVeh(){               // рішення власника 27.11: авт�
   });
   return [h, [["back", has ? "← Назад" : "← Меню", has ? "list" : "tomenu"], [S.veh.length ? "go" : "go off", has ? "Записати" : "Далі →", "saveveh"]]];
 }
+const NP = `<span class="np" aria-label="Нова пошта">НП</span>`;      // позначка Нової пошти: власник 28.11 — «емблемку вставити»
 function postTxt(p){ return p ? `📤 ${p.sent} · 📥 ${p.received}` : "ще не вводив"; }
 function parcelsHtml(){        // місце під наступний етап: посилки, які мають прийти, з бланків замовлень
   const ps = S.parcels || [];
@@ -385,7 +387,7 @@ function parcelsHtml(){        // місце під наступний етап:
 }
 function vPost(){              // рішення власника 27.11: пошта двома числами й будь-коли — отримують зранку або в кінці маршруту
   if (!S.post) { const p = S.run.post || {}; S.post = {sent: p.sent ? String(p.sent) : "", received: p.received ? String(p.received) : ""}; }
-  const h = `<div class="count">📮 Пошта за сьогодні</div><div class="muted">Скільки ящиків разом за день. Можна дописати пізніше.</div>
+  const h = `<div class="count">${NP} Нова пошта за сьогодні</div><div class="muted">Скільки ящиків разом за день. Можна дописати пізніше.</div>
     <div class="card"><b class="h">📤 Відправив</b><input class="sum" id="psent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.sent)}"></div>
     ${parcelsHtml()}
     <div class="card"><b class="h">📥 Отримав</b><input class="sum" id="precv" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.received)}"></div>`;
@@ -397,7 +399,7 @@ function vDay(){               // те, що раніше було вечірн�
   const d = S.day, cars = S.run.vehicles || [];
   let h = `<div class="count">📋 Звіт за день</div><div class="muted">Точки, кілометри й штуки порахуються самі</div>
     <div class="card"><b class="h">📦 Скільки ящиків розвіз?</b><input class="sum" id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div>
-    <div class="card"><b class="h">📮 Пошта: перевір</b><div class="two">
+    <div class="card"><b class="h">${NP} Нова пошта: перевір</b><div class="two">
       <div><div class="small muted">📤 Відправив</div><input class="sum" id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div>
       <div><div class="small muted">📥 Отримав</div><input class="sum" id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div>
     <div class="card"><b class="h">🚐 ${esc(cars.map(carName).join(", "))}</b>
