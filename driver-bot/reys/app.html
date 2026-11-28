@@ -124,7 +124,7 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u-row .u-count{align-items:center;gap:10px}
 .u-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .u-row .v{white-space:nowrap}
-.u-row .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-row .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.u-row .sub.wrap{white-space:normal}
 .u-row .u-memo{margin:5px 6px 0 0}
 .u-chk{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .u-chk .t{min-width:0}.u-chk .s{font-weight:800;white-space:nowrap}
@@ -350,13 +350,34 @@ function vMenu(){
     }
   });
   h += `<button class="u-btn left" data-a="start" data-id="demo"><span>🎓 Навчальний рейс</span></button>`;
-  h += lateHtml(m.late);
+  h += lateHtml(m.late) + ratingHtml(m.rating);
   return [h, S.run ? [["back", "← Назад", "list"]] : []];
 }
-function lateHtml(late){        // касу здано, а день ще не скінчився: пошту можна дописати
-  if (!late || !late.length) return "";
-  return `<div class="u-mut">Касу здано сьогодні</div>` + late.map(l =>
-    `<button class="u-btn left" data-a="latepost" data-run="${l.run}"><span><b>${NP} Пошта після рейсу</b><br><span class="u-sub" style="font-weight:500">${esc(l.title)} · 📤 ${l.sent} · 📥 ${l.received}<br>їздив на пошту після каси — допиши тут</span></span></button>`).join("");
+function lateHtml(late){        // касу здано, а день ще не скінчився: пошту можна дописати. Один рядок на день, навчальних рейсів тут немає
+  const l = late && late[0];
+  if (!l) return "";
+  return `<button class="u-btn left" data-a="latepost" data-run="${l.run}"><span><b>${NP} Дописати пошту за сьогодні</b><br><span class="u-sub" style="font-weight:500">${esc(l.title)} · 📤 ${l.sent} · 📥 ${l.received}</span></span></button>`;
+}
+const n1 = x => x == null ? "—" : String(Math.round(x * 10) / 10).replace(".", ",");
+function ratingHtml(r){         // власник 29.11: «здав — і в кінці: дивись, твій рейтинг». Чужих імен водій не бачить — лише місце й найкраще число
+  if (!r) return "";
+  let h = "";
+  const me = r.me, best = r.best || {};
+  if (me) {
+    h += `<div class="u-card"><div class="u-head"><b>🏁 Твій рейтинг</b><span class="u-cap">${esc(r.month)}</span></div>
+      ${me.place_fuel ? `<div class="u-hero"><div><div class="u-big">${me.place_fuel}<small>місце з ${me.n}</small></div><div class="u-sub">за витратою пального</div></div>${best.l100 != null ? `<div class="u-side"><span class="u-cap">найкращий</span><b>${n1(best.l100)} л</b></div>` : ""}</div>` : ""}
+      <div class="u-tiles"><div class="u-tile ${me.fuel_tone === "gry" ? "" : me.fuel_tone}"><span class="l">Пальне</span><span class="v">${n1(me.l100)}</span><span class="s">${me.l100 == null ? "мало кілометрів" : "л на 100 км"}</span></div>
+        <div class="u-tile ${me.speed_tone}"><span class="l">Макс. швидкість</span><span class="v">${me.vmax == null ? "—" : Math.round(me.vmax)}</span><span class="s">км/год${me.over110 ? ` · ${me.over110} ${plural(me.over110, "день", "дні", "днів")} понад 110` : ""}</span></div></div>
+      <div class="u-tiles"><div class="u-tile"><span class="l">Холостий хід</span><span class="v">${me.idle == null ? "—" : Math.round(me.idle)}</span><span class="s">хв за день${best.idle != null ? ` · найкращий ${Math.round(best.idle)}` : ""}</span></div>
+        <div class="u-tile"><span class="l">Точок за день</span><span class="v">${n1(me.ppd)}</span><span class="s">${best.ppd != null ? `найкращий ${n1(best.ppd)}` : ""}</span></div></div>
+      <div class="u-sub">Це те, що впливає на витрати фірми${me.days ? ` · за ${me.days} ${plural(me.days, "день", "дні", "днів")}` : ""}.</div></div>`;
+  }
+  if (r.all && r.all.length) {
+    h += `<div class="u-grp">🏁 Рейтинг водіїв · ${esc(r.month)}</div>` + r.all.map(d =>
+      `<div class="u-row"><i class="st ${d.fuel_tone || "blu"}"></i><div><div class="u-count"><span class="nm">${d.place_fuel ? d.place_fuel + " · " : ""}${esc(d.name)}</span><span class="v">${d.l100 == null ? "—" : n1(d.l100) + " л"}</span></div>
+        <div class="sub wrap">${d.vmax == null ? "" : `<span class="${d.speed_tone === "red" ? "u-red" : d.speed_tone === "org" ? "u-org" : ""}">макс. ${Math.round(d.vmax)} км/год</span> · `}холостий ${d.idle == null ? "—" : Math.round(d.idle)} хв/день · ${n1(d.ppd)} точок/день · ${d.days || 0} ${plural(d.days || 0, "день", "дні", "днів")}</div></div><span></span></div>`).join("");
+  }
+  return h;
 }
 function rowHtml(st){          // смужка зліва — світлофор набору: червоний — борг, синій — у роботі
   const sub = [];
@@ -616,7 +637,8 @@ function vClose(){
 function vDone(){
   const d = S.done;
   return [`<div class="u-center"><div style="font-size:64px">🏁</div><div class="u-h2">Касу здано</div><div class="u-big">${money(d.hand)}</div><div class="u-mut">${esc(d.title)}</div>${d.crew && d.crew.length > 1 ? `<div class="u-mut">👥 ${esc(d.crew.join(" + "))} · усе навпіл</div>` : ""}</div>
-    ${d.run && S.cfg.daily ? `<button class="u-btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-sub" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span></button>` : ""}`, [["go", "Готово", "exit"]]];
+    ${d.run && S.cfg.daily ? `<button class="u-btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-sub" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span></button>` : ""}
+    ${ratingHtml(d.rating)}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
 const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost};

@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from . import build, daily, engine, fold, onec, returns, store, tail, ui, view
+from . import build, daily, engine, fold, onec, rating, returns, store, tail, ui, view
 from . import handlers as hd
 
 log = logging.getLogger("reys.web")
@@ -195,6 +195,7 @@ async def menu(uid, day=None, quick=False):
     out = {"sheets": sheets, "note": note, "locked": bool(run and engine.has_marks(run) and not admin)}
     if daily.enabled():
         out["late"] = daily.late(uid)                             # касу здано, а на пошту ще поїде — дописує тут
+    out["rating"] = rating.view(uid, admin)                       # «твій рейтинг» за місяць; власникові — усі водії
     if admin:
         out["people"] = [{"id": t, "name": names.get(t, str(t))} for t in sorted(hd.TESTERS) if t != hd.ADMIN]
         out["crew_max"] = hd.CREW_MAX
@@ -634,8 +635,11 @@ async def a_close(uid, a, who=""):
             log.exception("reys: звіт за день не записано (рейс %s)", run_id)
     await after_close(uid, run, who)
     v = view.run_view(run)
+    d = run.get("daily") or {}                           # «ще поїдеш на пошту?» — лише у справжньому рейсі й поки пошту не вписано
+    late_run = run_id if d and not (d.get("sent") or d.get("received")) and any(x["run"] == run_id for x in daily.late(uid)) else None
     return {"done": {"hand": t["hand"], "cash": t["cash"], "spent": t["spent"], "unpaid": t["unpaid"],
-                     "title": v["title"], "crew": v["crew"], "run": run_id if run.get("daily") else None}, "run": None}
+                     "title": v["title"], "crew": v["crew"], "run": late_run, "rating": rating.view(uid, uid == hd.ADMIN)},
+            "run": None}
 
 
 async def mgr_preview(bot, uid, run, who):

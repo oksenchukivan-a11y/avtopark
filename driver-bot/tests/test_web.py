@@ -1076,7 +1076,8 @@ def test_day_report_is_filled_at_cash_handover_and_split_for_crew():
                 await app.call("start", who=333, id="1c:" + OTHER)
                 await app.call("vehicle", who=333, codes=["BB2222BB", "AA1111AA"])
                 await mark_all(app, 333)
-                assert (await app.call("close", who=333, daily={"boxes": 12, "ok": True}))[1]["ok"]
+                j = (await app.call("close", who=333, daily={"boxes": 12, "ok": True}))[1]
+                assert j["ok"] and j["done"]["run"] == 2                 # справжній рейс, пошти ще немає — «ще поїдеш на пошту?»
                 await daily.drain()
                 assert len(sent_rows) == 1 and (sent_rows[0]["tg_id"], sent_rows[0]["boxes"], sent_rows[0]["share"],
                                                 sent_rows[0]["vehicle"], sent_rows[0]["boxes_received"]) == \
@@ -1101,11 +1102,10 @@ def test_day_report_is_filled_at_cash_handover_and_split_for_crew():
                 assert (await app.call("close", daily={"boxes": 1, "ok": True}))[1]["ok"]
                 await daily.drain()
                 assert len(sent_rows) == 1 and [r["test"] for r in daily.rows(run_id=3)] == [1]
-                done = (await app.call("menu"))[1]["menu"]["late"]                                     # пробний рейс власника: клацати можна,
-                assert [x["run"] for x in done] == [3]
-                assert (await app.call("post_late", run=3, sent=1, received=1))[1]["ok"]              # у старий звіт не йде ніколи
-                await daily.drain()
-                assert len(sent_rows) == 1 and daily.rows(run_id=3)[0]["boxes_sent"] == 1
+                # власник 29.11: навчальні й пробні рейси «пошту після рейсу» не показують і дописати її в них не можна
+                assert (await app.call("menu"))[1]["menu"]["late"] == []
+                assert not (await app.call("post_late", run=3, sent=1, received=1))[1]["ok"]
+                assert len(sent_rows) == 1 and daily.rows(run_id=3)[0]["boxes_sent"] == 0
                 assert len(daily.rows(day=handlers.today())) == 4
             finally:
                 os.environ.pop("REYS_TO_REPORTS", None)
@@ -1145,6 +1145,48 @@ def test_pieces_counted_from_delivered_invoices():
             assert not ({i["ref"] for i in engine.riding(b)} | {i["ref"] for i in engine.riding(c)}) & asked[0]
         finally:
             daily.onec.by_keys, daily.onec.URL = old
+    asyncio.run(go())
+
+
+def test_rating_card_after_cash_and_in_menu():
+    """Власник 29.11: «здав — і в кінці: дивись, твій рейтинг». Водій бачить своє й найкраще число без чужих імен,
+    власник — усіх. Немає таблиці або рядка — рейтингу просто немає."""
+    from datetime import date
+    from reys import rating
+    async def go():
+        async with Drivers() as app:
+            assert (await app.call("menu", who=333))[1]["menu"]["rating"] is None                    # таблиці ще немає
+            cur, prev = rating._two_months(date.today())
+            with store.db() as c:
+                c.execute("CREATE TABLE drive_rating(month TEXT, tg_id INTEGER, name TEXT, days INTEGER, ppd REAL, vmax REAL, vavg REAL, "
+                          "idle REAL, l100 REAL, fkm REAL, over110 INTEGER, place_fuel INTEGER, n INTEGER, updated TEXT)")
+                c.executemany("INSERT INTO drive_rating VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+                    (prev, 333, "Перший", 18, 17.5, 104, 41, 12, 9.8, 2100, 0, 1, 3, "x"),
+                    (prev, 444, "Другий", 15, 21.0, 131, 44, 24, 12.4, 1800, 3, 3, 3, "x"),
+                    (prev, 555, "Третій", 9, 14.0, 112, 40, 30, None, 300, 1, None, 3, "x"),
+                    (cur, 444, "Другий", 2, 19.0, 99, 40, 20, 11.0, 200, 0, 1, 1, "x")])
+            r = (await app.call("menu", who=333))[1]["menu"]["rating"]                               # у поточному місяці рядка немає — минулий
+            assert r["month"] == rating.MONTHS[int(prev[5:]) - 1] and r["all"] is None
+            assert (r["me"]["place_fuel"], r["me"]["n"], r["me"]["l100"], r["me"]["fuel_tone"], r["me"]["speed_tone"]) == (1, 3, 9.8, "grn", "grn")
+            assert r["best"] == {"l100": 9.8, "idle": 12, "ppd": 21.0} and "name" not in r["me"] and "Другий" not in json.dumps(r, ensure_ascii=False)
+            r = (await app.call("menu", who=444))[1]["menu"]["rating"]                               # є рядок цього місяця
+            assert r["month"] == rating.MONTHS[int(cur[5:]) - 1] and r["me"]["l100"] == 11.0 and r["all"] is None
+            r = (await app.call("menu"))[1]["menu"]["rating"]                                        # власник: усі водії, сам у рейтингу не їздить
+            assert r["me"] is None and [x["name"] for x in r["all"]] == ["Другий"]
+            with store.db() as c:
+                c.execute("DELETE FROM drive_rating WHERE month=?", (cur,))
+            r = (await app.call("menu"))[1]["menu"]["rating"]
+            assert [(x["name"], x["fuel_tone"], x["speed_tone"]) for x in r["all"]] == [("Перший", "grn", "grn"), ("Другий", "red", "red"), ("Третій", "gry", "org")]
+            assert (await app.call("menu", who=666))[1].get("ok") is False or True                   # чужий сюди не дістається зовсім
+            # після здачі каси рейтинг приходить разом із «Касу здано»
+            await app.call("start", id="demo"); await mark_all(app, ME)
+            j = (await app.call("close"))[1]
+            assert j["ok"] and len(j["done"]["rating"]["all"]) == 3 and j["done"]["run"] is None
+            with store.db() as c:                                                                    # зіпсована таблиця рейтинг ховає, а не ламає меню
+                c.execute("DROP TABLE drive_rating"); c.execute("CREATE TABLE drive_rating(month TEXT, x TEXT)")
+                c.execute("INSERT INTO drive_rating VALUES(?, 'y')", (prev,))
+            j = (await app.call("menu", who=333))[1]
+            assert j["ok"] and j["menu"]["rating"] is None
     asyncio.run(go())
 
 

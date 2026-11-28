@@ -272,12 +272,14 @@ async def push(run_id, amend=None):
 
 
 def late(tg_id, day=None):
-    """Рейси, по яких ця людина сьогодні вже здала касу. Власник 28.11: з маршруту вертаються о другій-третій,
-    здають касу, а потім ще їдуть на пошту — тож пошту дня можна дописати й після здачі, до кінця дня."""
+    """Останній справжній рейс, по якому ця людина сьогодні вже здала касу. Власник 28.11: з маршруту вертаються
+    о другій-третій, здають касу, а потім ще їдуть на пошту — тож пошту дня можна дописати й після здачі, до кінця дня.
+    Власник 29.11: навчальні й пробні рейси сюди не потрапляють, і рядок один — пошта рахується за день, а не за рейс."""
     day = str(day or datetime.now().date())
     with store.db() as c:
         got = c.execute("SELECT run_id, route, share, boxes_sent, boxes_received FROM reys_daily WHERE tg_id=? "
-                        "AND substr(closed_at, 1, 10)=? ORDER BY closed_at DESC, run_id DESC", (tg_id, day)).fetchall()
+                        "AND substr(closed_at, 1, 10)=? AND COALESCE(test, 0)=0 ORDER BY closed_at DESC, run_id DESC LIMIT 1",
+                        (tg_id, day)).fetchall()
     full = lambda r, k: int(round((r[k] or 0) / (r["share"] or 1)))       # noqa: E731 — у рядку лежить частка водія
     return [{"run": r["run_id"], "title": r["route"] or "", "sent": full(r, "boxes_sent"),
              "received": full(r, "boxes_received")} for r in got]
