@@ -114,6 +114,7 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 #dock.u-act{position:fixed;left:0;right:0;bottom:0;z-index:5}
 .u-act>.wide{grid-column:1/-1}.u-act .u-btn{padding-left:10px;padding-right:10px}
 #mic.u-fab{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+#mic.rec{background:var(--u-red)}
 .u-tiles>.u-btn{padding:8px 6px;font-size:15px}.u-tiles>.u-btn>span{white-space:nowrap}
 .u-tilebtn{padding:8px;text-align:center;line-height:1.25}.u-tilebtn b{font-size:14px}
 .u-tog.dim{opacity:.45}
@@ -150,8 +151,8 @@ img.u-ic{object-fit:contain}
 <button id="mic" class="u-fab" data-a="note" aria-label="Надиктувати правку" hidden>🎤</button>
 <div id="note" class="u-sheet" hidden>
   <div class="u-note"><div class="h" id="notewhere"></div>
-  <div class="u-own"><textarea id="notetext" rows="3" placeholder="Що змінити на цьому екрані? Натисни мікрофон на клавіатурі й надиктуй."></textarea></div></div>
-  <div class="u-tiles"><button class="u-btn secondary" data-a="noteclose"><span>Згорнути</span></button><button class="u-btn primary" data-a="notesend"><span>Надіслати</span></button></div>
+  <div class="u-own" id="notetype"><textarea id="notetext" rows="3" placeholder="Що змінити на цьому екрані? Напиши або натисни 🎙 на клавіатурі внизу праворуч і надиктуй."></textarea></div></div>
+  <div class="u-tiles"><button class="u-btn secondary" data-a="noteclose"><span id="noteno">Згорнути</span></button><button class="u-btn primary" data-a="notesend"><span id="noteok">Надіслати</span></button></div>
 </div>
 <script>
 "use strict";
@@ -252,6 +253,49 @@ function decorate(root){
   });
 }
 function picsBoot(){ if (!ICONS.length) return; const i = new Image(); i.onload = picsOn; i.src = picSheet(); }
+
+/* ---------- запис голосової правки (тільки власник) ---------- */
+const REC = {on:false, rec:null, stream:null, chunks:[], t0:0, tick:null, mime:""};
+function recPanel(rec){        // та сама панель: або «йде запис», або поле з клавіатурою
+  $("notetype").hidden = rec;
+  $("noteno").textContent = rec ? "Скасувати" : "Згорнути";
+  $("noteok").textContent = rec ? "Зупинити й надіслати" : "Надіслати";
+}
+async function recStart(){     // true — запис пішов; false — мікрофона немає або не дозволено
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return false;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch(e) { return false; }
+  const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(m => { try { return MediaRecorder.isTypeSupported(m); } catch(e) { return false; } }) || "";
+  let rec;
+  try { rec = mime ? new MediaRecorder(stream, {mimeType:mime, audioBitsPerSecond:32000}) : new MediaRecorder(stream); }
+  catch(e) { stream.getTracks().forEach(t => t.stop()); return false; }
+  Object.assign(REC, {on:true, rec, stream, chunks:[], t0:Date.now(), mime:(rec.mimeType || mime || "audio/mp4").split(";")[0]});
+  rec.ondataavailable = ev => { if (ev.data && ev.data.size) REC.chunks.push(ev.data); };
+  rec.start(1000);
+  const where = $("notewhere").textContent, show = () => {
+    const s = Math.floor((Date.now() - REC.t0) / 1000);
+    $("notewhere").textContent = `● Запис ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} · ${where}`;
+    if (s >= 115) A.notesend();                                    // довше двох хвилин не пишемо — надсилаємо, що є
+  };
+  REC.tick = setInterval(show, 500); show();
+  recPanel(true); $("note").hidden = false; $("mic").classList.add("rec"); buzz();
+  return true;
+}
+function recStop(drop){        // зупиняє запис і повертає звук (або null, якщо скасовано)
+  if (!REC.on) return Promise.resolve(null);
+  clearInterval(REC.tick); REC.on = false; $("mic").classList.remove("rec");
+  return new Promise(done => {
+    const end = () => { try { REC.stream.getTracks().forEach(t => t.stop()); } catch(e){} done(drop ? null : new Blob(REC.chunks, {type:REC.mime})); };
+    REC.rec.onstop = end;
+    try { REC.rec.stop(); } catch(e) { end(); }
+  });
+}
+async function sendVoice(blob, screen){
+  try {
+    const r = await fetch("voice?screen=" + encodeURIComponent(screen), {method:"POST", headers:{"Content-Type":blob.type || "audio/mp4", "X-Reys-Init":INIT}, body:blob});
+    return (await r.json()).ok === true;
+  } catch(e) { return false; }
+}
 
 /* ---------- дзвінок ---------- */
 function viaBrowser(){         // в айфонному Telegram посилання tel: не набирає — дзвонимо через сторінку в браузері
@@ -694,9 +738,23 @@ const A = {
   daycar: d => { S.day.car = d.c; render(true); },
   exit: async () => { if (tg && tg.close) return tg.close(); await api("menu"); go("menu"); },
   // правка власника просто з екрана: кружечок → поле (фокус одразу, щоб на клавіатурі був мікрофон) → «Надіслати»
-  note: () => { $("notewhere").textContent = "Правка до екрана: " + whereNow(); $("note").hidden = false; $("mic").hidden = true; $("notetext").focus(); },
-  noteclose: () => { $("note").hidden = true; $("mic").hidden = !S.cfg.admin; },
+  // Правка власника голосом. На айфоні сторінка не може ввімкнути диктування клавіатури, тому застосунок пише звук сам:
+  // дотик до мікрофона — запис одразу, другий дотик (або «Зупинити й надіслати») — відправка. Мікрофон недоступний — поле з клавіатурою.
+  note: async () => {
+    if (REC.on) return A.notesend();
+    $("notewhere").textContent = "Правка до екрана: " + whereNow();
+    if (await recStart()) return;
+    recPanel(false); $("note").hidden = false; $("mic").hidden = true; $("notetext").focus();
+  },
+  noteclose: () => { recStop(true); $("note").hidden = true; $("mic").hidden = !S.cfg.admin; },
   notesend: async () => {
+    if (REC.on) {
+      const blob = await recStop(false), screen = whereNow();
+      $("note").hidden = true;
+      if (!blob || blob.size < 800) return toast("Нічого не записалось. Спробуй ще раз.");
+      if (await sendVoice(blob, screen)) { toast("🎤 Записав правку"); buzz("success"); } else { toast("Не надіслалось. Спробуй ще раз."); buzz("error"); }
+      return;
+    }
     const text = $("notetext").value.trim();
     if (text.length < 2) return toast("Напиши або надиктуй, що змінити");
     const j = await api("note", {text, screen: whereNow()});

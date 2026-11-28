@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 from urllib.parse import urlencode
 
@@ -1144,6 +1145,52 @@ def test_pieces_counted_from_delivered_invoices():
             assert not ({i["ref"] for i in engine.riding(b)} | {i["ref"] for i in engine.riding(c)}) & asked[0]
         finally:
             daily.onec.by_keys, daily.onec.URL = old
+    asyncio.run(go())
+
+
+def test_owner_voice_fix_is_recorded_by_the_app():
+    """Власник 28.11: на айфоні мікрофон у застосунку «нічого не включив» — тепер застосунок сам пише звук і шле його.
+    Приймаємо лише від власника, лише звук і до двох хвилин; текст із запису дописується слідом."""
+    import sys
+    from reys import daily
+    async def go():
+        async with Drivers() as app:
+            sound = b"\x1aE\xdf\xa3" + b"z" * 4000
+            post = lambda who, data=sound, mime="audio/webm", init=None: app.client.post(           # noqa: E731
+                "/voice?screen=" + "список точок · Суми", data=data,
+                headers={"Content-Type": mime, "X-Reys-Init": init if init is not None else init_data(who)})
+            assert (await post(ME, init="")).status == 401                                           # без підпису
+            assert (await post(ME, init=init_data(ME, token="1:чужий"))).status == 401
+            assert (await post(333)).status == 403                                                   # водій — ні
+            assert (await post(ME, mime="text/html")).status == 415                                  # не звук
+            assert (await post(ME, data=b"x" * 100)).status == 400                                   # порожній запис
+            assert (await post(ME, data=b"x" * (web.VOICE_MAX + 1))).status == 413                   # задовгий
+            assert not os.path.isdir(web.voice_dir()) or os.listdir(web.voice_dir()) == []           # відмови нічого не лишають
+            os.environ["REYS_NOTES_TABLE"] = "owner_fixes"
+            os.environ["REYS_STT_CMD"] = f"{sys.executable} -c \"import sys; print('зроби  кнопку більшою', sys.argv[1][-4:])\""
+            try:
+                r = await post(ME, mime="audio/mp4")
+                assert r.status == 200 and (await r.json()) == {"ok": True, "msg": "Записав правку"}
+                await daily.drain()
+                with store.db() as c:
+                    row = dict(c.execute("SELECT kind, screen, text, file, done FROM owner_fixes").fetchone())
+                assert (row["kind"], row["screen"], row["done"]) == ("voice_app", "список точок · Суми", 0)
+                assert row["text"] == "зроби кнопку більшою .m4a" and re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}\.m4a", row["file"])
+                with open(os.path.join(web.voice_dir(), row["file"]), "rb") as f:
+                    assert f.read() == sound
+                os.environ["REYS_STT_CMD"] = f"{sys.executable} -c \"raise SystemExit(3)\""       # розпізнавання впало — запис лишився
+                assert (await post(ME)).status == 200
+                await daily.drain()
+                with store.db() as c:
+                    got = [(x["text"], x["file"].rsplit(".", 1)[1]) for x in c.execute("SELECT text, file FROM owner_fixes ORDER BY id")]
+                assert got == [("зроби кнопку більшою .m4a", "m4a"), ("", "webm")] and len(os.listdir(web.voice_dir())) == 2
+            finally:
+                os.environ.pop("REYS_NOTES_TABLE", None); os.environ.pop("REYS_STT_CMD", None)
+            # звичайні запити лишились малими: великий /api не читаємо як дію
+            big = await app.client.post("/api", data=json.dumps({"init": init_data(ME), "act": "state", "args": {"x": "я" * 70000}}),
+                                        headers={"Content-Type": "application/json"})
+            assert big.status == 413
+            assert (await app.call("state"))[0] == 200
     asyncio.run(go())
 
 

@@ -10,6 +10,8 @@ import json
 import logging
 import os
 import re
+import secrets
+import shlex
 import time
 from datetime import datetime
 from urllib.parse import parse_qsl
@@ -528,6 +530,85 @@ async def a_note(uid, a):
     return {"msg": "Записав"}
 
 
+VOICE_MAX = 2_500_000               # ~2 хв запису
+VOICE_EXT = {"audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg", "audio/aac": "aac", "audio/mpeg": "mp3"}
+
+
+def voice_dir() -> str:
+    """Тека для записів правок власника — поруч із базою бота."""
+    return os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "pravky")
+
+
+async def recognize(note_id, path):
+    """Розпізнає запис у текст командою з REYS_STT_CMD (шлях до файла дописується в кінець) і кладе текст у рядок правки.
+    Команди немає або вона впала — запис однаково лежить у теці, його можна прослухати. Помилки — лише в журнал."""
+    cmd = os.environ.get("REYS_STT_CMD", "").strip()
+    if not cmd:
+        return
+    try:
+        proc = await asyncio.create_subprocess_exec(*shlex.split(cmd), path, stdout=asyncio.subprocess.PIPE,
+                                                    stderr=asyncio.subprocess.PIPE)
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), 240)
+        except asyncio.TimeoutError:
+            proc.kill()
+            log.warning("reys: розпізнавання правки %s не вклалось у час", note_id)
+            return
+        if proc.returncode:
+            log.warning("reys: розпізнавання правки %s: код %s, %s", note_id, proc.returncode, err.decode("utf-8", "replace")[-300:])
+            return
+        text = " ".join(out.decode("utf-8", "replace").split())[:4000]
+        if text:
+            with store.db() as c:
+                c.execute(f"UPDATE {notes_table()} SET text=? WHERE id=?", (text, note_id))
+    except Exception:
+        log.exception("reys: розпізнавання правки %s", note_id)
+
+
+async def voice(request: web.Request):
+    """Голосова правка власника: застосунок сам записує звук (на айфоні сторінка не може ввімкнути диктування клавіатури)
+    і шле його сюди. Підпис і право перевіряються ДО читання запису; приймаємо лише від власника, лише звук, до ~2 хв."""
+    who = check_init(request.headers.get("X-Reys-Init", ""), STATE["secret"])
+    if not who:
+        hd.act(0, "401")
+        return _json({"ok": False, "msg": "Відкрий рейс кнопкою в боті"}, 401)
+    uid, name = who
+    if uid != hd.ADMIN:
+        hd.act(uid, "403")
+        return _json({"ok": False, "msg": "Це тільки для власника"}, 403)
+    if too_fast(uid):
+        hd.act(uid, "429")
+        return _json({"ok": False, "msg": "Забагато запитів. Зачекай хвилину."}, 429)
+    hd.act(uid, "app:voice")
+    ext = VOICE_EXT.get((request.content_type or "").lower())
+    if not ext:
+        return _json({"ok": False, "msg": "Це не запис голосу"}, 415)
+    size = request.content_length
+    if size is None or size > VOICE_MAX:
+        return _json({"ok": False, "msg": "Запис задовгий. Скажи коротше — до двох хвилин."}, 413)
+    data = await request.read()
+    if len(data) < 800:
+        return _json({"ok": False, "msg": "Нічого не записалось. Спробуй ще раз."}, 400)
+    if len(data) > VOICE_MAX:
+        return _json({"ok": False, "msg": "Запис задовгий. Скажи коротше — до двох хвилин."}, 413)
+    screen = " ".join(str(request.query.get("screen") or "").split())[:120]
+    os.makedirs(voice_dir(), exist_ok=True)
+    fname = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}.{ext}"
+    path = os.path.join(voice_dir(), fname)
+    with open(path, "wb") as f:
+        f.write(data)
+    t = notes_table()
+    with store.db() as c:
+        c.execute(f"CREATE TABLE IF NOT EXISTS {t}(id INTEGER PRIMARY KEY, ts TEXT, kind TEXT, screen TEXT, "
+                  f"text TEXT, file TEXT, done INTEGER DEFAULT 0)")
+        note_id = c.execute(f"INSERT INTO {t}(ts, kind, screen, text, file, done) VALUES(?,?,?,?,?,0)",
+                            (store.now(), "voice_app", screen, "", fname)).lastrowid
+    task = asyncio.get_running_loop().create_task(recognize(note_id, path))     # розпізнавання — слідом, власник не чекає
+    daily.TASKS.add(task)
+    task.add_done_callback(daily.TASKS.discard)
+    return _json({"ok": True, "msg": "Записав правку"})
+
+
 async def a_close(uid, a, who=""):
     run_id, run = _run(uid)
     if engine.open_stops(run):
@@ -655,7 +736,10 @@ def _json(data, status=200):
 
 async def api(request: web.Request):
     try:
-        body = await request.json()
+        raw = await request.read()                         # загальна межа сервера тепер більша (голос), тож тут — своя
+        if len(raw) > API_MAX:
+            return _json({"ok": False, "msg": "Запит завеликий"}, 413)
+        body = json.loads(raw)
         act, args = body.get("act"), body.get("args") or {}
         init = body.get("init") or ""
     except (ValueError, AttributeError):
@@ -730,8 +814,12 @@ async def picture(request: web.Request):
             "Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
+API_MAX = 64 * 1024                 # звичайні запити застосунку — малі
+
+
 def make_app() -> web.Application:
-    app = web.Application(client_max_size=64 * 1024)
+    app = web.Application(client_max_size=VOICE_MAX + 4096)
+    app.router.add_post("/voice", voice)
     app.router.add_get("/", page)
     app.router.add_post("/api", api)
     app.router.add_get("/t/{n}", dial)
