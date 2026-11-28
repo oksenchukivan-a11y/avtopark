@@ -1036,6 +1036,8 @@ def test_day_report_is_filled_at_cash_handover_and_split_for_crew():
                 assert sent_rows == []                                                                 # у старий звіт — ні, прапорець вимкнено
                 ask = [m for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == 444]
                 assert len(ask) == 1 and "фото пошкодження" in ask[0].text
+                boss = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == ME]
+                assert sum("Пошкодження авто Бус 1" in t and "подряпина на бампері" in t and "Перший + Другий" in t for t in boss) == 1
                 # водій шле фото в чат: воно лягає у звіт обом і йде власникові
                 photo = Message(message_id=7001, date=dt.datetime.now(), chat=Chat(id=444, type="private"),
                                 from_user=app.tg.user(444), photo=[PhotoSize(file_id="F1", file_unique_id="u", width=9, height=9)])

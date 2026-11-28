@@ -534,6 +534,12 @@ async def after_close(uid, run, who):
                                            parse_mode="HTML"))
         except Exception as e:
             log.warning("reys: прохання про фото не надіслано: %s", e)
+        if hd.ADMIN and hd.ADMIN != uid and not run.get("demo"):     # як у старому звіті: власник дізнається одразу,
+            try:                                                     # а не коли (і якщо) водій надішле фото
+                await bot.send_message(hd.ADMIN, f"⚠️ <b>Пошкодження авто {car}</b>\n{name}: {d['damage_desc']}",
+                                       parse_mode="HTML")
+            except Exception as e:
+                log.warning("reys: про пошкодження власникові не повідомлено: %s", e)
     if not run.get("demo") or uid == hd.ADMIN:        # рішення власника 27.11: звіт менеджерам — поки приклад лише йому
         await mgr_preview(bot, uid, run, name)
         try:                                          # 27.11: помилки збору — по комірниках (поки приклад власникові)
