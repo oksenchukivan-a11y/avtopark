@@ -15,6 +15,7 @@ from scipy import ndimage as ndi
 
 CELL, COLS, PAD = 96, 8, 4
 HERO = ("flag", "moon", "lock", "learn")          # показуються великими — окремий файл 256 px
+MIRROR = ("truck",)                               # на смужці маршруту набір сам розвертає значок праворуч (як у звичайної 🚚, що дивиться ліворуч)
 
 
 def cut(path, white=246):
@@ -56,6 +57,8 @@ def main(src, mod):
     sheet = Image.new("RGBA", (COLS * CELL, rows * CELL), (0, 0, 0, 0))
     for n, name in enumerate(names):
         im = cut(os.path.join(src, name + ".png"))
+        if name in MIRROR:
+            im = im.transpose(Image.FLIP_LEFT_RIGHT)
         sheet.alpha_composite(fit(im, CELL, PAD), ((n % COLS) * CELL, (n // COLS) * CELL))
         if name in HERO:
             fit(im, 256, 8).save(os.path.join(mod, "img", f"ic-{name}.webp"), "WEBP", quality=86, method=6)

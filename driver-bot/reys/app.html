@@ -6,7 +6,7 @@
 <title>Рейс</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-/* === dyzain.css — спільний дизайн-набір (погоджено 28.11). Тут не правити: міняється цілим блоком === */
+/* === dyzain.css — спільний дизайн-набір (погоджено 28.11, з групою «Рейс · водії»). Тут не правити: міняється цілим блоком === */
 :root{--u-red:#ff3b30;--u-red-t:#d70015;--u-red-bg:#fff1f2;--u-org:#ff9500;--u-org-t:#c93400;--u-org-bg:#fff4ec;--u-blu:#0a84ff;--u-blu-t:#0a63d6;--u-blu-bg:#eef5ff;--u-grn:#34c759;--u-grn-t:#1a7f37;--u-grn-bg:#eefaf1;--u-grn-c:#28a745;--u-gry:#8e8e93;--u-gry-t:#6e6e73;--u-gry-bg:#f2f2f7;--u-yel:#ffcc00;--u-p1:#007aff;--u-p2:#5856d6;--u-p3:#af52de;--u-p4:#ff2d55;--u-p5:#32ade6;--u-p6:#00c7be;--u-p7:#a2845e;--u-bg:#f2f2f7;--u-card:#ffffff;--u-ink:#1c1c1e;--u-ink2:#3a3a3c;--u-mut:#6e6e73;--u-dim:#aeaeb2;--u-line:#e5e5ea;--u-fill:#f2f2f7;--u-fill2:#e5e5ea;--u-f:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;--u-r-card:18px;--u-r-tile:12px;--u-r-btn:14px;--u-r-chip:8px;--u-s1:8px;--u-s2:12px;--u-s3:16px;--u-s4:24px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--u-bg:#000;--u-card:#1c1c1e;--u-ink:#f5f5f7;--u-ink2:#d1d1d6;--u-mut:#98989f;--u-dim:#636366;--u-line:#2c2c2e;--u-fill:#2c2c2e;--u-fill2:#3a3a3c;--u-red-t:#ff6961;--u-red-bg:#3a1416;--u-org-t:#ff9f5a;--u-org-bg:#3a2214;--u-blu-t:#64a8ff;--u-blu-bg:#10243f;--u-grn-t:#5ad17a;--u-grn-bg:#12301b;--u-gry-bg:#2c2c2e;color-scheme:dark}}
 :root[data-theme="dark"]{--u-bg:#000;--u-card:#1c1c1e;--u-ink:#f5f5f7;--u-ink2:#d1d1d6;--u-mut:#98989f;--u-dim:#636366;--u-line:#2c2c2e;--u-fill:#2c2c2e;--u-fill2:#3a3a3c;--u-red-t:#ff6961;--u-red-bg:#3a1416;--u-org-t:#ff9f5a;--u-org-bg:#3a2214;--u-blu-t:#64a8ff;--u-blu-bg:#10243f;--u-grn-t:#5ad17a;--u-grn-bg:#12301b;--u-gry-bg:#2c2c2e;color-scheme:dark}
@@ -19,7 +19,7 @@
 .u-hero{display:flex;align-items:center;gap:12px}.u-hero .u-side{margin-left:auto;padding-left:12px;border-left:1px solid var(--u-line);display:flex;flex-direction:column}.u-hero .u-side b{font-size:20px;font-weight:800}
 .u-sep{height:1px;background:var(--u-line);border:0;margin:0}
 .u-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:0 20px;border-radius:var(--u-r-btn);border:0;font:700 17px var(--u-f);cursor:pointer;touch-action:manipulation;text-decoration:none;-webkit-tap-highlight-color:transparent}
-.u-btn.primary{background:var(--u-blu);color:#fff}.u-btn.secondary{background:var(--u-fill);color:var(--u-ink)}.u-btn.danger{background:var(--u-red);color:#fff}.u-btn.ok{background:var(--u-grn);color:#fff}.u-btn.outline{background:transparent;color:var(--u-blu-t);box-shadow:inset 0 0 0 2px var(--u-blu)}.u-btn.wide{width:100%}
+.u-btn.primary{background:var(--u-blu);color:#fff}.u-btn.secondary{background:var(--u-fill2);color:var(--u-ink)}.u-btn.danger{background:var(--u-red);color:#fff}.u-btn.ok{background:var(--u-grn);color:#fff}.u-btn.outline{background:transparent;color:var(--u-blu-t);box-shadow:inset 0 0 0 2px var(--u-blu)}.u-btn.wide{width:100%}
 .u-btn:focus-visible,.u-mic:focus-visible,.u-opt:focus-visible{outline:3px solid var(--u-blu);outline-offset:2px}
 .u-mic{flex:none;width:56px;min-height:56px;border:0;border-radius:var(--u-r-btn);background:var(--u-blu);color:#fff;font-size:24px;cursor:pointer}.u-mic.rec{background:var(--u-red)}
 .u-chip{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;white-space:nowrap;border-radius:999px;padding:4px 12px;color:#fff}
@@ -55,62 +55,81 @@
 .u-card.saved{box-shadow:inset 0 0 0 2px var(--u-grn)}.u-count{display:flex;justify-content:space-between;align-items:baseline}.u-count b{font-size:22px;font-weight:800}
 .u-link{color:var(--u-blu-t);font-size:14px;font-weight:600;cursor:pointer}
 .u-sample{position:relative;outline:2px dashed var(--u-dim);outline-offset:6px;border-radius:18px}.u-sample::before{content:"ПРИКЛАД · дані вигадані";position:absolute;top:-16px;right:8px;z-index:2;background:var(--u-ink);color:var(--u-card);font:800 10.5px var(--u-f);letter-spacing:.06em;padding:3px 8px;border-radius:6px}
+.u-sub{font-size:14px;color:var(--u-mut)}
+.u-ttl{font-size:17px;font-weight:700;margin:0}
+.u-mut{color:var(--u-mut)} .u-red{color:var(--u-red-t)} .u-grn{color:var(--u-grn-t)} .u-org{color:var(--u-org-t)}
+.u-inp{display:flex;flex-direction:column;gap:4px}.u-inp label{font-size:14px;font-weight:600;color:var(--u-mut)}
+.u-inp .box{display:flex;align-items:center;height:60px;border:2px solid var(--u-line);border-radius:14px;background:var(--u-card);padding:0 14px;gap:8px}
+.u-inp .box:focus-within{border-color:var(--u-blu)}.u-inp input{flex:1;min-width:0;border:0;outline:0;background:none;text-align:right;font:800 28px var(--u-f);color:var(--u-ink);font-variant-numeric:tabular-nums}
+.u-inp .un{font-size:18px;font-weight:700;color:var(--u-mut)}
+.u-cars{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.u-car{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--u-card);border:2px solid var(--u-line);border-radius:16px;padding:10px 8px 12px;cursor:pointer;font:inherit;color:var(--u-ink);min-height:120px}
+.u-car img,.u-car .pic{width:100%;max-width:150px;aspect-ratio:4/3;object-fit:contain;display:grid;place-items:center;font-size:44px}
+.u-car b{font-size:15px}.u-car span{font-size:13px;color:var(--u-mut)}
+.u-car .n{position:absolute;top:8px;left:8px;min-width:26px;height:26px;border-radius:13px;background:var(--u-fill2);font:800 13px/26px var(--u-f);text-align:center;color:var(--u-ink2)}
+.u-car.on{border-color:var(--u-blu);background:var(--u-blu-bg)}.u-car.on .n{background:var(--u-blu);color:#fff}
+.u-cars.ask .u-car{border-style:dashed;border-color:var(--u-org);animation:u-ask 1.6s ease-in-out infinite}
+@keyframes u-ask{50%{box-shadow:0 0 0 4px var(--u-org-bg)}}@media (prefers-reduced-motion:reduce){.u-cars.ask .u-car{animation:none}}
+.u-track{position:relative;height:30px;margin-bottom:2px}
+.u-track .tr{position:absolute;bottom:0;left:clamp(0px,calc(var(--p) * 1% - 16px),calc(100% - 56px));font-size:24px;line-height:1;transform:scaleX(-1)}
+.u-track .fl{position:absolute;bottom:0;right:0;font-size:22px;line-height:1}
+.u-togs{display:flex;flex-wrap:wrap;gap:8px}
+.u-tog{min-height:56px;padding:0 18px;border-radius:28px;border:2px solid var(--u-line);background:var(--u-card);font:700 16px var(--u-f);color:var(--u-ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.u-tog.on{border-color:var(--u-blu);background:var(--u-blu);color:#fff}
+.u-togs.seg{background:var(--u-fill2);border-radius:28px;padding:4px;gap:4px;flex-wrap:nowrap}.u-togs.seg .u-tog{flex:1;justify-content:center;border:0;background:none;min-height:48px}.u-togs.seg .u-tog.on{background:var(--u-card);color:var(--u-ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+details.u-fold>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 4px;font-size:15px;font-weight:700;color:var(--u-mut);cursor:pointer}
+details.u-fold>summary::-webkit-details-marker{display:none}details.u-fold>summary .c{background:var(--u-fill2);color:var(--u-ink2);border-radius:10px;padding:1px 8px;font-size:13px}
+details.u-fold>summary::after{content:"▾";margin-left:auto;transition:transform .2s}details.u-fold[open]>summary::after{transform:rotate(180deg)}
+.u-kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid var(--u-line);font-size:15px}
+.u-kv:first-child{border-top:0}.u-kv span{color:var(--u-mut)}.u-kv b{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.u-kv.total{border-top:2px solid var(--u-ink)}.u-kv.total span{color:var(--u-ink);font-weight:700}.u-kv.total b{font-size:18px;font-weight:800}
+.u-memo{display:inline-flex;align-items:center;gap:5px;background:var(--u-org-bg);color:var(--u-org-t);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600;max-width:100%}
+.u-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--u-ink);color:var(--u-card);border-radius:14px;padding:12px 18px;font-weight:700;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:50;max-width:calc(100% - 32px)}
+.u-sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--u-card);border-radius:22px 22px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:10px;max-height:80vh;overflow:auto}
+.u-sheet::before{content:"";align-self:center;width:40px;height:5px;border-radius:3px;background:var(--u-fill2);margin-bottom:4px}
+.u-note{background:var(--u-blu-bg);border:2px dashed var(--u-blu);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.u-note .h{font-weight:800;color:var(--u-blu-t);font-size:14px}
+.u-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;border:0;background:var(--u-blu);color:#fff;font-size:28px;box-shadow:0 6px 20px rgba(0,0,0,.28);z-index:40;cursor:pointer}
+.u-card.red{background:var(--u-red-bg);box-shadow:inset 4px 0 0 var(--u-red)} .u-card.grn{background:var(--u-grn-bg);box-shadow:inset 4px 0 0 var(--u-grn)}
+.u-card.org{background:var(--u-org-bg);box-shadow:inset 4px 0 0 var(--u-org)} .u-card.gry{background:var(--u-gry-bg);box-shadow:inset 4px 0 0 var(--u-dim)}
+.u-card.need{box-shadow:inset 0 0 0 2px var(--u-org)}.u-card.need .u-ttl::after{content:" · заповни";color:var(--u-org-t);font-size:14px;font-weight:700}
+.u-btn.left{justify-content:space-between;text-align:left;width:100%;background:var(--u-card);color:var(--u-ink);box-shadow:inset 0 0 0 1px var(--u-line)}.u-btn.left::after{content:"›";font-size:24px;color:var(--u-mut);font-weight:400}
+.u-btn.sq{width:56px;padding:0;flex:none;font-size:22px}
+.u-btn.soft{background:var(--u-blu-bg);color:var(--u-blu-t)}.u-btn.soft[aria-disabled="true"]{opacity:.55}
 /* === кінець dyzain.css === */
-/* === клей «Рейсу»: розкладка на екрані й те, чого в наборі ще немає (передано в набір), усе з його кольорів і розмірів === */
+/* === клей «Рейсу»: лише розкладка на екрані телефона і скидання стилів кнопок-рядків; вигляд — із набору === */
 html,body{margin:0;background:var(--u-bg)}
 body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u button,.u a{-webkit-tap-highlight-color:transparent}
 .u [hidden]{display:none!important}
 .u-scr{padding:12px 12px 8px}
-.u-mut{color:var(--u-mut)}.u-red{color:var(--u-red-t)}.u-grn{color:var(--u-grn-t)}
-.u-ttl{display:block;font-size:17px;font-weight:700}
 .u-head>.u-h2,.u-head>.u-h1{flex:1;min-width:0;line-height:1.2}
-.u-card.red{background:var(--u-red-bg)}.u-card.grn{background:var(--u-grn-bg)}.u-card.org{background:var(--u-org-bg)}.u-card.gry{background:var(--u-fill2)}
-.u-card.need{box-shadow:inset 0 0 0 2px var(--u-red)}
+.u-head>.u-link{margin-left:auto}
 .u-shake{animation:u-shake .35s}
 @keyframes u-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @media (prefers-reduced-motion:reduce){.u-shake{animation:none}}
-.u-kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.u-kv>:last-child{white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
-.u-kv.total{border-top:1px solid var(--u-line);padding-top:8px}
-.u-card>.u-kv+.u-kv{margin-top:-5px}
 .u-btn{padding-top:8px;padding-bottom:8px;line-height:1.2;text-align:center}
-.u-btn.left{justify-content:space-between;text-align:left;font-size:16px;padding-left:14px;padding-right:14px}
-.u-btn.left>span:first-child{min-width:0}
-.u-btn.soft{opacity:.5}.u-btn[disabled]{opacity:.4}
-.u-btn.sq{width:56px;padding:0;flex:none;font-size:22px}
-.u-scr>.u-btn.secondary,.u-scr>.u-tiles>.u-btn.secondary,.u-head>.u-btn.secondary,.u-sheet .u-btn.secondary{background:var(--u-card)}
-.u-head>.u-link{margin-left:auto}
+.u-btn.left{font-size:16px;padding-left:14px;padding-right:14px}
+.u-btn.left>span:first-child{flex:1;min-width:0}
+.u-btn[disabled]{opacity:.4}
 #dock.u-act{position:fixed;left:0;right:0;bottom:0;z-index:5}
 .u-act>.wide{grid-column:1/-1}.u-act .u-btn{padding-left:10px;padding-right:10px}
+#mic.u-fab{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.u-tiles>.u-btn{padding:8px 6px;font-size:15px}.u-tiles>.u-btn>span{white-space:nowrap}
 .u-tilebtn{padding:8px;text-align:center;line-height:1.25}.u-tilebtn b{font-size:14px}
-.u-inp{width:100%;height:60px;border-radius:var(--u-r-btn);border:2px solid var(--u-line);background:var(--u-card);color:var(--u-ink);font:800 28px var(--u-f);padding:0 14px;text-align:right}
-.u-inp:focus{outline:none;border-color:var(--u-blu)}
-.u-togs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.u-tog{min-height:56px;padding:0 16px;border-radius:999px;border:2px solid var(--u-line);background:var(--u-card);font:700 15px var(--u-f);color:var(--u-ink);cursor:pointer}
-.u-tog.on{border-color:var(--u-blu);background:var(--u-blu-bg);color:var(--u-blu-t)}.u-tog.dim{opacity:.45}
-.u-fold{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:56px;border:0;background:none;padding:0 4px;font:800 13px var(--u-f);letter-spacing:.04em;text-transform:uppercase;color:var(--u-mut);cursor:pointer}
+.u-tog.dim{opacity:.45}
+.u-fold>.u-scr{padding:0 0 4px}
 .u-row{width:100%}
 .u-hit{display:block;min-width:0;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
-.u-row .u-kv{align-items:center}
+.u-row .u-count{align-items:center;gap:10px}
 .u-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-row .v{white-space:nowrap}
 .u-row .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.u-memo{background:var(--u-org-bg);color:var(--u-org-t);border-radius:var(--u-r-chip);padding:5px 8px;margin-top:6px;font-size:14px;font-weight:600;white-space:normal}
+.u-row .u-memo{margin:5px 6px 0 0}
 .u-chk{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .u-chk .t{min-width:0}.u-chk .s{font-weight:800;white-space:nowrap}
 .u-pair{display:flex;gap:8px;align-items:stretch}.u-pair>.u-chk{flex:1;min-width:0}
 .u-step{justify-content:center}
-.u-track{position:relative;padding-top:28px}
-.u-track>s{position:absolute;top:0;font-size:22px;line-height:1;text-decoration:none;transform:translateX(-50%);transition:left .4s}
-.u-track>em{position:absolute;right:0;top:2px;font-style:normal;font-size:18px;line-height:1}
-.u-track .u-pbar>i,.u-pbar.pos>i{min-width:0}
-.u-cars{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.u-car{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 8px 12px;border-radius:var(--u-r-card);border:2px solid transparent;background:var(--u-card);color:var(--u-ink);font:inherit;text-align:center;min-height:132px;cursor:pointer}
-.u-car b{font-size:15px;line-height:1.2}
-.u-car.on{border-color:var(--u-blu);background:var(--u-blu-bg)}
-.u-car>i{position:absolute;top:8px;right:8px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--u-blu);color:#fff;font:800 14px/26px var(--u-f);font-style:normal;text-align:center}
-.u-cars.ask .u-car{border-color:var(--u-blu);border-style:dashed}
-.u-carpic{width:100%;max-width:168px;height:auto;margin:2px 0 4px}
+.u-pbar.pos>i{min-width:0}
 .u-fb{display:contents}
 .u-carmini{height:1.5em;width:3em;object-fit:contain;vertical-align:-.42em}
 .u-tilebtn .u-carmini{display:block;height:1.9em;width:3.8em;margin:-2px auto 1px}
@@ -119,12 +138,6 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 img.u-ic{object-fit:contain}
 #main .u-btn .u-ic{width:1.9em;height:1.9em;vertical-align:-.6em;margin:-.2em .15em -.2em 0}
 #main .u-btn .u-ic.sm,#main .u-tiles .u-btn .u-ic,#main .u-btn.sq .u-ic{width:1.3em;height:1.3em;vertical-align:-.27em;margin:0}
-.u-toast{position:fixed;left:12px;right:12px;bottom:calc(168px + env(safe-area-inset-bottom,0px));background:var(--u-ink);color:var(--u-card);padding:14px 16px;border-radius:var(--u-r-btn);font-weight:700;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
-.u-toast.on{opacity:1}
-.u-sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:8}
-.u-sheet>div{width:100%;background:var(--u-bg);border-radius:20px 20px 0 0;padding:14px 12px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
-.u-fab{position:fixed;right:max(12px, env(safe-area-inset-right,0px));bottom:calc(100px + env(safe-area-inset-bottom,0px));z-index:30;border-radius:50%;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-.u-note{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--u-card);border-radius:18px 18px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 22px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:8px}
 .u-center{text-align:center;padding:40px 0;display:flex;flex-direction:column;align-items:center;gap:6px}
 .u-busy .u-btn,.u-busy .u-hit,.u-busy .u-chk,.u-busy .u-car{pointer-events:none;opacity:.6}
 </style>
@@ -133,11 +146,11 @@ img.u-ic{object-fit:contain}
 <div id="main" class="u-scr"><div class="u-center u-mut">Відкриваю рейс…</div></div>
 <div id="dock" class="u-act" hidden></div>
 <div id="sheet"></div>
-<div id="toast" class="u-toast"></div>
-<button id="mic" class="u-mic u-fab" data-a="note" aria-label="Надиктувати правку" hidden>🎤</button>
-<div id="note" class="u-note" hidden>
-  <div class="u-cap" id="notewhere"></div>
-  <div class="u-own"><textarea id="notetext" rows="3" placeholder="Що змінити на цьому екрані? Натисни мікрофон на клавіатурі й надиктуй."></textarea></div>
+<div id="toast" class="u-toast" hidden></div>
+<button id="mic" class="u-fab" data-a="note" aria-label="Надиктувати правку" hidden>🎤</button>
+<div id="note" class="u-sheet" hidden>
+  <div class="u-note"><div class="h" id="notewhere"></div>
+  <div class="u-own"><textarea id="notetext" rows="3" placeholder="Що змінити на цьому екрані? Натисни мікрофон на клавіатурі й надиктуй."></textarea></div></div>
   <div class="u-tiles"><button class="u-btn secondary" data-a="noteclose"><span>Згорнути</span></button><button class="u-btn primary" data-a="notesend"><span>Надіслати</span></button></div>
 </div>
 <script>
@@ -159,7 +172,7 @@ function plural(n, one, few, many){
   if (d === 1 && h !== 11) return one;
   return d >= 2 && d <= 4 && !(h >= 12 && h <= 14) ? few : many;
 }
-function toast(t){ const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2200); }
+function toast(t){ const e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 2200); }
 function buzz(kind){ try { tg && tg.HapticFeedback && (kind ? tg.HapticFeedback.notificationOccurred(kind) : tg.HapticFeedback.impactOccurred("light")); } catch(e){} }
 
 let busy = false;
@@ -251,19 +264,19 @@ function telAttrs(num){
 function mgrBtns(st, names){       // кнопка на кожного менеджера; без телефону — пояснює, а не мовчить
   const list = st.mgrs.filter(m => !names || names.includes(m.name));
   return list.map(m => m.phone ? `<a class="u-btn outline wide" ${telAttrs(m.phone)}>📞 ${esc(m.label)}</a>`
-    : `<button class="u-btn secondary wide soft" data-a="nophone" data-n="${esc(m.name)}">📞 ${esc(m.label)}</button>`).join("");
+    : `<button class="u-btn wide soft" aria-disabled="true" data-a="nophone" data-n="${esc(m.name)}">📞 ${esc(m.label)}</button>`).join("");
 }
 function callBtn(st){
   const mg = st.mgrs.filter(m => m.phone), nums = st.phones.length + mg.length;
-  if (!nums) return `<span class="u-btn secondary sq soft">📞</span>`;
+  if (!nums) return `<span class="u-btn sq soft" aria-disabled="true">📞</span>`;
   if (nums === 1) return `<a class="u-btn ok sq" ${telAttrs(st.phones[0] || mg[0].phone)}>📞</a>`;
   return `<a class="u-btn ok sq" data-a="who" data-i="${st.i}">📞</a>`;
 }
 function whoSheet(st){
-  let h = `<div class="u-sheet" data-a="unsheet"><div><b>${esc(st.name)}</b>`;
+  let h = `<div class="u-sheet"><b class="u-ttl">${esc(st.name)}</b>`;
   st.phones.forEach((p, k) => h += `<a class="u-btn ok wide" ${telAttrs(p)}>📞 Салон${st.phones.length > 1 ? " " + (k + 1) : ""}</a>`);
   h += mgrBtns(st);
-  return h + `<button class="u-btn secondary wide" data-a="unsheet">Закрити</button></div></div>`;
+  return h + `<button class="u-btn secondary wide" data-a="unsheet">Закрити</button></div>`;
 }
 
 /* ---------- екрани ---------- */
@@ -282,24 +295,24 @@ function vMenu(){
   if (m.sheets.length) h += `<div class="u-mut">Яку путівку відкрити?</div>`;
   else if (!m.note) h += `<div class="u-card">Путівок на сьогодні ще немає.</div>`;
   m.sheets.forEach(s => {
-    const mates = !m.people && s.mates && s.mates.length ? `<br><span class="u-cap" style="font-weight:500">👥 удвох з ${esc(s.mates.join(", "))} · усе навпіл</span>` : "";
-    h += `<button class="u-btn secondary wide left" data-a="start" data-id="${esc(s.id)}"><span><b>${s.done ? "🏁" : "📄"} ${esc(s.title)}</b>${s.done ? ` <span class="u-cap">касу здано</span>` : ""}${s.sub ? `<br><span class="u-cap" style="font-weight:500">${esc(s.sub)}</span>` : ""}${mates}</span><span>›</span></button>`;
+    const mates = !m.people && s.mates && s.mates.length ? `<br><span class="u-sub" style="font-weight:500">👥 удвох з ${esc(s.mates.join(", "))} · усе навпіл</span>` : "";
+    h += `<button class="u-btn left" data-a="start" data-id="${esc(s.id)}"><span><b>${s.done ? "🏁" : "📄"} ${esc(s.title)}</b>${s.done ? ` <span class="u-sub">касу здано</span>` : ""}${s.sub ? `<br><span class="u-sub" style="font-weight:500">${esc(s.sub)}</span>` : ""}${mates}</span></button>`;
     if (m.people && s.id.startsWith("1c:")) {      // власник складає екіпаж: один або двоє водіїв
       const crew = s.crew || [], full = crew.length >= (m.crew_max || 2);
-      h += `<div class="u-togs"><span class="u-cap" style="align-self:center">Екіпаж:</span>${m.people.length ? m.people.map(p => {
+      h += `<div class="u-togs"><span class="u-sub" style="align-self:center">Екіпаж:</span>${m.people.length ? m.people.map(p => {
         const on = crew.includes(p.id);
         return `<button class="u-tog${on ? " on" : ""}${!on && full ? " dim" : ""}" data-a="assign" data-id="${esc(s.id)}" data-to="${p.id}" data-on="${on ? 0 : 1}">👤 ${esc(p.name)}</button>`;
-      }).join("") : `<span class="u-cap" style="align-self:center">водіїв у рейсі ще немає</span>`}${crew.length > 1 ? `<span class="u-cap" style="align-self:center">· усе навпіл</span>` : ""}</div>`;
+      }).join("") : `<span class="u-sub" style="align-self:center">водіїв у рейсі ще немає</span>`}${crew.length > 1 ? `<span class="u-sub" style="align-self:center">· усе навпіл</span>` : ""}</div>`;
     }
   });
-  h += `<button class="u-btn secondary wide left" data-a="start" data-id="demo"><span>🎓 Навчальний рейс</span><span>›</span></button>`;
+  h += `<button class="u-btn left" data-a="start" data-id="demo"><span>🎓 Навчальний рейс</span></button>`;
   h += lateHtml(m.late);
   return [h, S.run ? [["back", "← Назад", "list"]] : []];
 }
 function lateHtml(late){        // касу здано, а день ще не скінчився: пошту можна дописати
   if (!late || !late.length) return "";
   return `<div class="u-mut">Касу здано сьогодні</div>` + late.map(l =>
-    `<button class="u-btn secondary wide left" data-a="latepost" data-run="${l.run}"><span><b>${NP} Пошта після рейсу</b><br><span class="u-cap" style="font-weight:500">${esc(l.title)} · 📤 ${l.sent} · 📥 ${l.received}<br>їздив на пошту після каси — допиши тут</span></span><span>›</span></button>`).join("");
+    `<button class="u-btn left" data-a="latepost" data-run="${l.run}"><span><b>${NP} Пошта після рейсу</b><br><span class="u-sub" style="font-weight:500">${esc(l.title)} · 📤 ${l.sent} · 📥 ${l.received}<br>їздив на пошту після каси — допиши тут</span></span></button>`).join("");
 }
 function rowHtml(st){          // смужка зліва — світлофор набору: червоний — борг, синій — у роботі
   const sub = [];
@@ -310,18 +323,18 @@ function rowHtml(st){          // смужка зліва — світлофор
   if (st.addr) sub.push(esc(st.addr));
   const right = st.free && st.due <= 0 ? `<span class="u-chip soft org">без оплати</span>` : money(st.due);
   return `<div class="u-row"><i class="st ${st.debt > 0 ? "red" : "blu"}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div class="u-kv"><span class="nm">${esc(st.name)}</span><span class="v u-num">${right}</span></div>
-    <div class="sub">${sub.join(" · ")}</div>${(st.comments || []).map(c => `<div class="u-memo">💬 ${esc(c)}</div>`).join("")}</button>${callBtn(st)}</div>`;
+    <div class="u-count"><span class="nm">${esc(st.name)}</span><span class="v u-num">${right}</span></div>
+    <div class="sub">${sub.join(" · ")}</div>${(st.comments || []).map(c => `<span class="u-memo">💬 ${esc(c)}</span>`).join("")}</button>${callBtn(st)}</div>`;
 }
 function doneRow(st){          // зелений — забрав усе, помаранчевий — чекаємо грошей, сірий — без оплати, червоний — не забрав
   const s = st.status, ico = s.cash > 0 ? (s.kind === "paid" ? "🟢" : "🟡") : (s.reason === "acct" ? "💳" : s.kind === "given" ? "⚪" : "🔴");
   const tone = s.cash > 0 ? (s.kind === "paid" ? "grn" : "org") : (s.reason === "acct" ? "org" : s.kind === "given" ? "gry" : "red");
   return `<div class="u-row"><i class="st ${tone}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div class="u-kv"><span class="nm">${ico} ${esc(st.name)}</span><span class="v u-num">${s.cash > 0 ? money(s.cash) : ""}</span></div>
+    <div class="u-count"><span class="nm">${ico} ${esc(st.name)}</span><span class="v u-num">${s.cash > 0 ? money(s.cash) : ""}</span></div>
     <div class="sub">${esc(s.text)}</div></button><span></span></div>`;
 }
-function fold(key, label, n){
-  return `<button class="u-fold" data-a="fold" data-k="${key}"><span>${label} · ${n}</span><span>${S.open[key] ? "▲" : "▼"}</span></button>`;
+function fold(key, label, n, inner){     // розділ списку, що згортається; стан пам'ятаємо, щоб не закривався після кожної відмітки
+  return `<details class="u-fold" data-k="${key}"${S.open[key] ? " open" : ""}><summary>${label} <span class="c">${n}</span></summary><div class="u-scr">${inner}</div></details>`;
 }
 function vList(){
   const r = S.run, t = r.totals, st = r.stops;
@@ -329,52 +342,51 @@ function vList(){
   const debt = st.filter(s => s.where === "debt" && !s.status).sort((a, b) => b.debt - a.debt), skip = st.filter(s => s.where === "skip");
   const pct = t.stops ? Math.round(100 * (t.stops - todo.length) / t.stops) : 100;
   let h = `<div class="u-head"><span class="u-h2">${esc(r.title)}</span><button class="u-btn secondary" data-a="menu" aria-label="Меню">⋯</button></div>
-  ${S.cfg.daily && (r.vehicles || []).length ? `<div class="u-tiles"><button class="u-tilebtn" data-a="veh">${carMini(r.vehicles[r.vehicles.length - 1])}<b>${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}</b><small class="u-cap">змінити авто</small></button>
-    <button class="u-tilebtn" data-a="post"><b>${NP} Пошта</b><small class="u-cap">${postTxt(r.post)}</small></button></div>` : ""}
-  ${r.crew && r.crew.length > 1 ? `<div class="u-cap">👥 ${esc(r.crew.join(" + "))} · рейс і каса спільні, усе навпіл</div>` : ""}
+  ${S.cfg.daily && (r.vehicles || []).length ? `<div class="u-tiles"><button class="u-tilebtn" data-a="veh">${carMini(r.vehicles[r.vehicles.length - 1])}<b>${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}</b><small class="u-sub">змінити авто</small></button>
+    <button class="u-tilebtn" data-a="post"><b>${NP} Пошта</b><small class="u-sub">${postTxt(r.post)}</small></button></div>` : ""}
+  ${r.crew && r.crew.length > 1 ? `<div class="u-sub">👥 ${esc(r.crew.join(" + "))} · рейс і каса спільні, усе навпіл</div>` : ""}
   <div class="u-card"><div class="u-h2">${todo.length ? `Лишилось ${todo.length} з ${t.stops}` : "Усі точки відмічено"}</div>
-    <div class="u-track"><s style="left:${Math.min(94, Math.max(6, pct))}%">🚚</s><em>🏁</em><div class="u-pbar ${todo.length ? "blu" : "grn"}"><i style="width:${pct}%"></i></div></div>
+    <div class="u-track" style="--p:${pct}"><span class="tr">🚚</span><span class="fl">🏁</span></div><div class="u-pbar ${todo.length ? "blu" : "grn"} pos"><i style="width:${pct}%"></i></div>
     <div class="u-tiles"><div class="u-tile"><span class="l">💰 Ще зібрати</span><span class="v">${money(r.left_sum)}</span></div>
     <div class="u-tile grn"><span class="l">💵 Зібрано</span><span class="v">${money(t.cash)}</span></div></div></div>`;
-  if (r.demo && todo.length) h += `<button class="u-btn secondary wide left" data-a="skip"><span>⏩ Одразу до каси<br><span class="u-cap" style="font-weight:500">навчальний рейс: відмітити решту точок одним дотиком</span></span><span>›</span></button>`;
+  if (r.demo && todo.length) h += `<button class="u-btn left" data-a="skip"><span>⏩ Одразу до каси<br><span class="u-sub" style="font-weight:500">навчальний рейс: відмітити решту точок одним дотиком</span></span></button>`;
   todo.forEach(s => h += rowHtml(s));
   if (!todo.length) h += `<div class="u-card grn">🟢 Можна здавати касу</div>`;
-  if (done.length) { h += fold("done", "Відмічено", done.length); if (S.open.done) done.forEach(s => h += doneRow(s)); }
-  if (debt.length) { h += fold("debt", "🔴 Борги поруч", debt.length); if (S.open.debt) debt.forEach(s => h += rowHtml(s)); }
+  if (done.length) h += fold("done", "Відмічено", done.length, done.map(doneRow).join(""));
+  if (debt.length) h += fold("debt", "🔴 Борги поруч", debt.length, debt.map(rowHtml).join(""));
   if (skip.length) {
-    h += fold("skip", "⏸ Не їдуть сьогодні", skip.length);
-    if (S.open.skip) skip.forEach(s => h += `<div class="u-card gry"><b>${esc(s.name)}</b>${s.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><span>${money(w.sum)}</span></div>`).join("")}</div>`);
+    h += fold("skip", "⏸ Не їдуть сьогодні", skip.length, skip.map(s => `<div class="u-card gry"><b>${esc(s.name)}</b>${s.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}</div>`).join(""));
   }
   return [h, [["back", "💸 Витрата", "expense"], ["go", "🏁 Здати касу", "close"]]];
 }
 function vCard(){
   const r = S.run, st = stop(), pos = r.order.indexOf(st.i);
-  let h = pos >= 0 ? `<div class="u-cap">Точка ${pos + 1} з ${r.order.length}</div><div class="u-pbar blu pos"><i style="width:${100 * (pos + 1) / r.order.length}%"></i></div>` : `<div class="u-cap">Борг без доставки</div>`;
+  let h = pos >= 0 ? `<div class="u-sub">Точка ${pos + 1} з ${r.order.length}</div><div class="u-pbar blu pos"><i style="width:${100 * (pos + 1) / r.order.length}%"></i></div>` : `<div class="u-sub">Борг без доставки</div>`;
   h += st.free && st.due <= 0 ? `<div class="u-big"><span class="u-chip soft org">Без оплати</span></div><div class="u-mut">так написав менеджер</div>` : `<div class="u-big">${money(st.due)}</div><div class="u-mut">💰 до збору</div>`;
   h += `<div class="u-card"><b class="u-ttl">📍 ${esc(st.name.toUpperCase())}</b>${st.addr ? `<div>${esc(st.addr)}</div>` : ""}
     ${st.comments.map(c => `<div>💬 «${esc(c)}»</div>`).join("")}
     ${st.flags.length ? `<div class="u-red"><b>❗ ${esc(st.flags.join(", "))}</b></div>` : ""}
     <div class="u-tiles">${st.phones.length ? `<a class="u-btn ok wide" ${telAttrs(st.phones[0])}>📞 Салон</a>` : `<span class="u-btn secondary wide" style="opacity:.4">📞 Салон</span>`}
-    ${mgrBtns(st) || `<button class="u-btn secondary wide soft" data-a="nophone" data-n="">📞 Менеджер</button>`}</div></div>`;
+    ${mgrBtns(st) || `<button class="u-btn wide soft" aria-disabled="true" data-a="nophone" data-n="">📞 Менеджер</button>`}</div></div>`;
   if (st.ride.length) h += `<div class="u-card"><b class="u-ttl">📦 Сьогодні${st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}</b>
-    ${st.ride.map(x => `<div class="u-kv"><span>№ ${esc(x.no)}${x.who ? ` · <span class="u-mut">${esc(x.who)}</span>` : ""}${x.bo && !st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}${x.tail ? ` <span class="u-chip soft blu">${esc(x.tail)}</span>` : ""}</span><span>${money(x.orig ?? x.sum)}</span></div>`).join("")}
-    ${st.probs.map(p => `<div class="u-kv"><span>${esc(p.text)}</span><span class="u-red">${p.cut ? "−" + money(p.cut) : ""}</span></div>`).join("")}
-    ${st.after != null ? `<div class="u-kv total"><b>💰 Після повернення</b><span>${money(st.after)}</span></div>` : ""}</div>`;
-  if (st.wait.length) h += `<div class="u-card gry"><b class="u-ttl">⏸ Не їде сьогодні</b>${st.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><span>${money(w.sum)}</span></div>`).join("")}</div>`;
-  if (st.debts.length) h += `<div class="u-card red"><div class="u-kv"><b>🔴 Борг</b><span>${money(st.debt)}</span></div>
-    ${st.debts.map(d => `<div class="u-kv"><span>${esc(d.name)}${d.who ? ` · <span class="u-mut">${esc(d.who)}</span>` : ""}</span><span>${money(d.sum)}</span></div>`).join("")}</div>`;
+    ${st.ride.map(x => `<div class="u-kv"><span>№ ${esc(x.no)}${x.who ? ` · <span class="u-mut">${esc(x.who)}</span>` : ""}${x.bo && !st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}${x.tail ? ` <span class="u-chip soft blu">${esc(x.tail)}</span>` : ""}</span><b>${money(x.orig ?? x.sum)}</b></div>`).join("")}
+    ${st.probs.map(p => `<div class="u-kv"><span>${esc(p.text)}</span><b class="u-red">${p.cut ? "−" + money(p.cut) : ""}</b></div>`).join("")}
+    ${st.after != null ? `<div class="u-kv total"><b>💰 Після повернення</b><b>${money(st.after)}</b></div>` : ""}</div>`;
+  if (st.wait.length) h += `<div class="u-card gry"><b class="u-ttl">⏸ Не їде сьогодні</b>${st.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}</div>`;
+  if (st.debts.length) h += `<div class="u-card red"><div class="u-kv"><b>🔴 Борг</b><b>${money(st.debt)}</b></div>
+    ${st.debts.map(d => `<div class="u-kv"><span>${esc(d.name)}${d.who ? ` · <span class="u-mut">${esc(d.who)}</span>` : ""}</span><b>${money(d.sum)}</b></div>`).join("")}</div>`;
   else if (st.over > 0) h += `<div class="u-card grn">🟢 У клієнта переплата ${money(st.over)}</div>`;
   else h += `<div class="u-card grn">🟢 Боргу немає</div>`;
   const dock = [["back", "← Назад", "list"]];
   if (st.status) {
     const s = st.status;
-    h += `<div class="u-card grn"><div class="u-kv"><b>✅ ${esc(s.text)}</b><span>${s.cash > 0 ? money(s.cash) : ""}</span></div>
-      ${s.alloc.map(a => `<div class="u-kv"><span>№ ${esc(a.no)}</span><span>${money(a.paid)}${a.paid < a.of - 0.005 ? " з " + money(a.of) : ""}</span></div>`).join("")}</div>`;
+    h += `<div class="u-card grn"><div class="u-kv"><b>✅ ${esc(s.text)}</b><b>${s.cash > 0 ? money(s.cash) : ""}</b></div>
+      ${s.alloc.map(a => `<div class="u-kv"><span>№ ${esc(a.no)}</span><b>${money(a.paid)}${a.paid < a.of - 0.005 ? " з " + money(a.of) : ""}</b></div>`).join("")}</div>`;
     if (!r.closed) dock.push(["blue wide", "✏️ Виправити", "fix"]);
   } else {
     if (st.due > 0) {
-      if (st.debt > 0 && st.today > 0) h += `<button class="u-btn secondary wide left" data-a="today"><span>💵 Тільки сьогоднішнє</span><span>${money(st.today)}</span></button>`;
-      h += `<button class="u-btn secondary wide left" data-a="pick"><span>💵 Інша сума, окремі накладні</span><span>›</span></button>`;
+      if (st.debt > 0 && st.today > 0) h += `<button class="u-btn left" data-a="today"><span>💵 Тільки сьогоднішнє</span><span>${money(st.today)}</span></button>`;
+      h += `<button class="u-btn left" data-a="pick"><span>💵 Інша сума, окремі накладні</span></button>`;
     }
     h += `<div class="u-tiles">${st.due > 0 ? `<button class="u-btn danger wide" data-a="reasons">🚫 Не забрав</button>` : ""}
       ${st.ride.length ? `<button class="u-btn secondary wide" data-a="problem">⚠️ Товар</button>` : ""}</div>`;
@@ -393,10 +405,10 @@ function pickParts(){
   const total = Math.min(st.due, typed ? typed : st.pay.reduce((a, p) => a + (S.sel.includes(p.k) ? p.sum : 0), 0));
   let h = "";
   if (typed) {
-    h += `<div class="u-card">${alloc(st, typed).map(a => `<div class="u-kv"><span>${a.paid >= a.of - 0.005 ? "🟢" : a.paid > 0 ? "🟡" : "🔴"} ${esc(a.name)}</span><span>${money(a.paid)}${a.paid < a.of - 0.005 ? " з " + money(a.of) : ""}</span></div>`).join("")}</div>`;
+    h += `<div class="u-card">${alloc(st, typed).map(a => `<div class="u-kv"><span>${a.paid >= a.of - 0.005 ? "🟢" : a.paid > 0 ? "🟡" : "🔴"} ${esc(a.name)}</span><b>${money(a.paid)}${a.paid < a.of - 0.005 ? " з " + money(a.of) : ""}</b></div>`).join("")}</div>`;
     if (typed > st.due + 0.005) h += `<div class="u-mut">Більше, ніж треба, на ${money(typed - st.due)}. Решту не записую.</div>`;
   } else {
-    h += `<div class="u-cap">Або познач накладні, за які дали гроші</div>`;
+    h += `<div class="u-sub">Або познач накладні, за які дали гроші</div>`;
     st.pay.forEach(p => h += `<button class="u-chk${S.sel.includes(p.k) ? " on" : ""}" data-a="tick" data-k="${p.k}"><span class="bx">${S.sel.includes(p.k) ? "✓" : ""}</span><span class="t">${esc(p.name)}</span><span class="s">${money(p.sum)}</span></button>`);
   }
   return {total, body:h, dock:[["back", "← Назад", "card"], [total > 0 ? "go" : "go off", `💵 Записати<br>${money(total)}`, "savepick"]]};
@@ -404,7 +416,7 @@ function pickParts(){
 function vPick(){
   const st = stop(), p = pickParts();
   return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="u-big" id="pt">${money(p.total)}</div><div class="u-mut">💵 забрав з ${money(st.due)}</div>
-    <div class="u-cap">Сума, яку дали</div><input class="u-inp" id="sum" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.sum)}">
+    <div class="u-sub">Сума, яку дали</div><div class="u-inp"><div class="box"><input id="sum" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.sum)}"><span class="un">₴</span></div></div>
     <div id="pv">${p.body}</div>`, p.dock];
 }
 function updPick(){            // поле суми не чіпаємо, щоб клавіатура не стрибала
@@ -414,7 +426,7 @@ function updPick(){            // поле суми не чіпаємо, щоб 
 function vReasons(){
   const st = stop(), R = S.run.reason_btn || {}, I = S.run.reason_icons || {};
   return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="u-big u-red">${money(st.due)}</div><div class="u-mut">🚫 не забрав. Чому?</div>
-    ${Object.keys(R).map(k => `<button class="u-btn ${k === "acct" ? "outline" : "secondary"} wide left" data-a="none" data-r="${k}"><span>${I[k] || ""} ${esc(R[k])}</span><span>›</span></button>`).join("")}`, [["back", "← Назад", "card"]]];
+    ${Object.keys(R).map(k => `<button class="u-btn left" data-a="none" data-r="${k}"><span>${I[k] || ""} ${esc(R[k])}</span></button>`).join("")}`, [["back", "← Назад", "card"]]];
 }
 function vBlock(){
   const st = stop();
@@ -429,7 +441,7 @@ function vBlock(){
 function vProblem(){
   const st = stop(), P = S.run.problems;
   return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="u-h2">⚠️ Що з товаром?</div>
-    ${Object.keys(P).map(k => `<button class="u-btn secondary wide left" data-a="kind" data-k="${k}"><span>${(S.run.problem_icons || {})[k] || "⚠️"} ${esc(P[k][0].toUpperCase() + P[k].slice(1))}</span><span>›</span></button>`).join("")}`, [["back", "← Назад", "card"]]];
+    ${Object.keys(P).map(k => `<button class="u-btn left" data-a="kind" data-k="${k}"><span>${(S.run.problem_icons || {})[k] || "⚠️"} ${esc(P[k][0].toUpperCase() + P[k].slice(1))}</span></button>`).join("")}`, [["back", "← Назад", "card"]]];
 }
 function vItems(){              // рішення власника 26.11: повернення й відмова — списком
   const st = stop(), its = S.items || [], ps = S.psel;
@@ -439,8 +451,8 @@ function vItems(){              // рішення власника 26.11: пов
   let last = null;
   its.forEach((x, n) => { const on = ps[n] !== undefined;      // один дотик — уся кількість; олівець — не всі штуки
     if (x.ii !== last && (invs.length > 1 || x.mgr)) { last = x.ii;      // чия накладна — тому й дзвонити
-      h += `<div class="u-cap">№ ${esc(x.no)}</div><div class="u-tiles">${mgrBtns(st, [x.mgr])}</div>`; }
-    h += `<div class="u-pair"><button class="u-chk${on ? " on" : ""}" data-a="item" data-n="${n}"><span class="bx">${on ? "✓" : ""}</span><span class="t">${esc(x.name)}<div class="u-cap">${on ? `${ps[n]} з ${x.qty} шт` : `${x.qty} шт`} · ${money(x.price)}</div></span></button>${x.qty > 1 ? `<button class="u-btn secondary sq" data-a="pqty" data-n="${n}">✏️</button>` : ""}</div>`; });
+      h += `<div class="u-sub">№ ${esc(x.no)}</div><div class="u-tiles">${mgrBtns(st, [x.mgr])}</div>`; }
+    h += `<div class="u-pair"><button class="u-chk${on ? " on" : ""}" data-a="item" data-n="${n}"><span class="bx">${on ? "✓" : ""}</span><span class="t">${esc(x.name)}<div class="u-sub">${on ? `${ps[n]} з ${x.qty} шт` : `${x.qty} шт`} · ${money(x.price)}</div></span></button>${x.qty > 1 ? `<button class="u-btn secondary sq" data-a="pqty" data-n="${n}">✏️</button>` : ""}</div>`; });
   if (!its.length) h += `<div class="u-card">Позицій немає.</div>`;
   if (S.run.other_kinds.includes(S.kind)) h += `<button class="u-btn secondary wide" data-a="pother">❓ Інший товар — розберуться на складі</button>`;
   const ks = Object.keys(ps), sum = ks.reduce((a, n) => a + ps[n] * its[n].price, 0);
@@ -451,7 +463,7 @@ function vQty(){
   return [`<div class="u-h2">${(S.run.problem_icons || {})[S.kind] || "⚠️"} ${esc(S.run.problems[S.kind])}</div><div class="u-card"><b>${esc(x.name)}</b><div class="u-mut">у накладній ${x.qty} шт · ${money(x.price)}</div></div>
     <div class="u-mut">Скільки штук?</div>
     <div class="u-card"><div class="u-step"><button data-a="qty" data-d="-1">−</button><b>${S.qty}</b><button data-a="qty" data-d="1">+</button></div></div>
-    <div class="u-card"><div class="u-kv"><span>Мінус із накладної</span><span>${money(S.qty * x.price)}</span></div></div>
+    <div class="u-card"><div class="u-kv"><span>Мінус із накладної</span><b>${money(S.qty * x.price)}</b></div></div>
     ${S.psel[S.itemN] !== undefined ? `<button class="u-btn danger wide" data-a="punsel">✖ Прибрати зі списку</button>` : ""}`,
     [["back", "← До списку", "items"], ["go", "Додати до списку", "saveproblem"]]];
 }
@@ -459,8 +471,8 @@ function vExpense(){
   const r = S.run, kinds = ["Нова пошта", "Пальне", "Інше"];
   let h = `<div class="u-h2">💸 Витрата з каси рейсу</div><div class="u-mut">Що оплатив із зібраних грошей</div>
     <div class="u-togs">${kinds.map(k => `<button class="u-tog${S.exp === k ? " on" : ""}" data-a="exp" data-k="${k}">${k}</button>`).join("")}</div>
-    <input class="u-inp" id="sum" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.sum)}">`;
-  if (r.expenses.length) h += `<div class="u-card"><b class="u-ttl">Уже записано</b>${r.expenses.map((x, k) => `<div class="u-kv"><span>${esc(x.kind)}</span><span>${money(x.sum)} <button class="u-link" data-a="expdel" data-k="${k}">✕</button></span></div>`).join("")}</div>`;
+    <div class="u-inp"><div class="box"><input id="sum" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.sum)}"><span class="un">₴</span></div></div>`;
+  if (r.expenses.length) h += `<div class="u-card"><b class="u-ttl">Уже записано</b>${r.expenses.map((x, k) => `<div class="u-kv"><span>${esc(x.kind)}</span><b>${money(x.sum)} <span class="u-link" role="button" data-a="expdel" data-k="${k}">✕</span></b></div>`).join("")}</div>`;
   return [h, [["back", "← Назад", "list"], ["go", "Записати", "saveexp"]]];
 }
 function carName(code){ const v = (S.cfg.vehicles || []).find(x => x.code === code); return v ? v.name : code; }
@@ -471,7 +483,7 @@ function carMini(code){         // маленька картинка саме ц
 }
 function carPic(v){            // мальована картинка авто; якщо її немає або не завантажилась — проста машинка свого кольору
   if (!v.img) return carSvg(v);
-  return `<img class="u-carpic" src="${esc(carSrc(v))}" alt="" width="560" height="280" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="u-fb" hidden>${carSvg(v)}</span>`;
+  return `<img src="${esc(carSrc(v))}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="u-fb" hidden>${carSvg(v)}</span>`;
 }
 function carSvg(v){            // проста машинка збоку: колір кузова справжній, електричка — з блискавкою
   const c = v.color || "#e3e6e8", glass = "#b9d3e6", edge = "rgba(0,0,0,.28)";
@@ -481,7 +493,7 @@ function carSvg(v){            // проста машинка збоку: кол
   const side = van ? "" : `<rect x="22" y="24" width="28" height="9" rx="2" fill="${glass}" stroke="${edge}" stroke-width="1"/>`;
   const w1 = van ? 30 : 34, w2 = van ? 92 : 90, r = van ? 8.5 : 7.5;
   const bolt = v.ev ? `<path d="M${van ? 46 : 16} ${van ? 20 : 37}l-7 11h6l-3 9 11-13h-6l3-7z" fill="#f5c518" stroke="#8a6d00" stroke-width="1" stroke-linejoin="round" transform="${van ? "" : "translate(26,-14)"}"/>` : "";
-  return `<svg class="u-carpic" viewBox="0 0 120 60" role="img" aria-label="${esc(v.name)}"><path d="${body}" fill="${c}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
+  return `<svg class="pic" viewBox="0 0 120 60" role="img" aria-label="${esc(v.name)}"><path d="${body}" fill="${c}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
     <path d="${win}" fill="${glass}" stroke="${edge}" stroke-width="1"/>${side}${bolt}
     <circle cx="${w1}" cy="47" r="${r}" fill="#2b2f33"/><circle cx="${w1}" cy="47" r="${r / 2.6}" fill="#c9ced3"/>
     <circle cx="${w2}" cy="47" r="${r}" fill="#2b2f33"/><circle cx="${w2}" cy="47" r="${r / 2.6}" fill="#c9ced3"/></svg>`;
@@ -492,7 +504,7 @@ function vVeh(){               // рішення власника 27–28.11: а
   let h = `<div class="u-h2">🚐 ${has ? "Змінити авто" : "Яким авто їдеш?"}</div><div class="u-mut" id="vehhint">${has ? "Пересів — торкнись авто, на якому їдеш зараз. Помилився — торкнись ще раз, щоб зняти." : "Торкнись свого авто. Пересядеш за день — додаси ще одне."}</div><div class="u-cars${none ? " ask" : ""}">`;
   (S.cfg.vehicles || []).forEach(v => {
     const n = S.veh.indexOf(v.code);
-    h += `<button class="u-car${n >= 0 ? " on" : ""}" data-a="vehtoggle" data-c="${esc(v.code)}">${carPic(v)}<b>${esc(v.name)}</b>${v.ev ? `<span class="u-cap">⚡ електричка</span>` : ""}${n >= 0 ? `<i>${S.veh.length > 1 ? n + 1 : "✓"}</i>` : ""}</button>`;
+    h += `<button class="u-car${n >= 0 ? " on" : ""}" data-a="vehtoggle" data-c="${esc(v.code)}">${carPic(v)}<b>${esc(v.name)}</b>${v.ev ? `<span>⚡ електричка</span>` : ""}${n >= 0 ? `<span class="n">${S.veh.length > 1 ? n + 1 : "✓"}</span>` : ""}</button>`;
   });
   h += `</div>`;
   return [h, [["back", has ? "← Назад" : "← Меню", has ? (S.vehBack ? "today" : "list") : "tomenu"], [none ? "go soft" : "go", has ? "Записати" : "Далі →", "saveveh"]]];
@@ -502,14 +514,14 @@ function postTxt(p){ return p ? `📤 ${p.sent} · 📥 ${p.received}` : "ще �
 function parcelsHtml(){        // місце під наступний етап: посилки, які мають прийти, з бланків замовлень
   const ps = S.parcels || [];
   if (!ps.length) return "";
-  return `<div class="u-card gry"><b class="u-ttl">Сьогодні має прийти: ${ps.reduce((a, p) => a + (p.places || 0), 0)}</b>${ps.map(p => `<div class="u-kv"><span>${esc(p.supplier)}${p.ttn ? ` · <span class="u-mut">${esc(p.ttn)}</span>` : ""}</span><span>${p.places || ""}</span></div>`).join("")}</div>`;
+  return `<div class="u-card gry"><b class="u-ttl">Сьогодні має прийти: ${ps.reduce((a, p) => a + (p.places || 0), 0)}</b>${ps.map(p => `<div class="u-kv"><span>${esc(p.supplier)}${p.ttn ? ` · <span class="u-mut">${esc(p.ttn)}</span>` : ""}</span><b>${p.places || ""}</b></div>`).join("")}</div>`;
 }
 function vPost(){              // рішення власника 27.11: пошта двома числами й будь-коли — отримують зранку або в кінці маршруту
   if (!S.post) { const p = (S.late ? S.late : S.run.post) || {}; S.post = {sent: p.sent ? String(p.sent) : "", received: p.received ? String(p.received) : ""}; }
   const h = `<div class="u-h2">${NP} Пошта за сьогодні</div><div class="u-mut">${S.late ? `Касу по рейсу «${esc(S.late.title)}» вже здано — тут тільки пошта. Впиши, скільки вийшло разом за день.` : "Скільки ящиків разом за день. Можна дописати пізніше."}</div>
-    <div class="u-card"><b class="u-ttl">📤 Відправив</b><input class="u-inp" id="psent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.sent)}"></div>
+    <div class="u-card"><b class="u-ttl">📤 Відправив</b><div class="u-inp"><div class="box"><input id="psent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.sent)}"></div></div></div>
     ${parcelsHtml()}
-    <div class="u-card"><b class="u-ttl">📥 Отримав</b><input class="u-inp" id="precv" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.received)}"></div>`;
+    <div class="u-card"><b class="u-ttl">📥 Отримав</b><div class="u-inp"><div class="box"><input id="precv" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.received)}"></div></div></div>`;
   return [h, [["back", "← Назад", S.late ? "unlate" : "list"], ["go", "Записати", "savepost"]]];
 }
 function newDay(){ const p = S.run.post || {}; return {boxes:"", sent: p.sent ? String(p.sent) : "", received: p.received ? String(p.received) : "", ok:null, car:"", desc:""}; }
@@ -517,11 +529,11 @@ function vDay(){               // те, що раніше було вечірн�
   if (!S.day) S.day = newDay();
   const d = S.day, cars = S.run.vehicles || [];
   let h = `<div class="u-h2">📋 Звіт за день</div><div class="u-mut">Точки, кілометри й штуки порахуються самі</div>
-    <div class="u-card" id="c-boxes"><b class="u-ttl">📦 Скільки ящиків розвіз?</b><input class="u-inp" id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div>
+    <div class="u-card" id="c-boxes"><b class="u-ttl">📦 Скільки ящиків розвіз?</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div></div>
     <div class="u-card"><b class="u-ttl">${NP} Пошта: перевір</b><div class="u-tiles">
-      <div><div class="u-cap">📤 Відправив</div><input class="u-inp" id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div>
-      <div><div class="u-cap">📥 Отримав</div><input class="u-inp" id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div>
-      <div class="u-cap">Ще поїдеш на пошту після каси? Здавай зараз, а пошту допишеш потім — кнопка буде в меню до кінця дня.</div></div>
+      <div><div class="u-sub">📤 Відправив</div><div class="u-inp"><div class="box"><input id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div></div></div>
+      <div><div class="u-sub">📥 Отримав</div><div class="u-inp"><div class="box"><input id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div></div>
+      <div class="u-sub">Ще поїдеш на пошту після каси? Здавай зараз, а пошту допишеш потім — кнопка буде в меню до кінця дня.</div></div>
     <div class="u-card" id="c-car"><div class="u-head"><b>${cars.map(c => carMini(c) + " " + esc(carName(c))).join(", ")}</b><span class="u-link" data-a="vehfromday" role="button">змінити</span></div>
       <div class="u-tiles"><button class="u-btn wide ${d.ok === true ? "ok" : "secondary"}" data-a="dayok" data-v="1"><span>✅ В порядку</span></button>
       <button class="u-btn wide ${d.ok === false ? "danger" : "secondary"}" data-a="dayok" data-v="0"><span>⚠️ Пошкодження</span></button></div>`;
@@ -542,17 +554,17 @@ function dayNeed(){            // чого ще бракує у звіті за 
 }
 function updDay(){             // поля не перемальовуємо, щоб клавіатура не стрибала — оновлюємо тільки кнопку
   const b = document.querySelector('#dock [data-a="hand"]');
-  if (b) b.classList.toggle("soft", !!dayNeed());
+  if (b) { const need = !!dayNeed(); b.classList.toggle("soft", need); b.classList.toggle("primary", !need); }
   document.querySelectorAll(".u-card.need").forEach(c => c.classList.remove("need"));
 }
 function vClose(){
   const r = S.run, t = r.totals;
   let h = `<div class="u-h2">🏁 Здача каси</div><div class="u-big">${money(t.hand)}</div><div class="u-mut">💰 до здачі</div>
-    <div class="u-card"><div class="u-kv"><span>💵 Готівка · ${t.paid_stops} ${plural(t.paid_stops, "точка", "точки", "точок")}</span><span>${money(t.cash)}</span></div>
-    ${r.expenses.map(x => `<div class="u-kv"><span>− ${esc(x.kind)}</span><span>${money(x.sum)}</span></div>`).join("")}</div>
-    <div class="u-card"><div class="u-kv"><span>🔴 Не забрано</span><span>${money(t.unpaid)}</span></div>
-    ${Object.keys(t.why).map(k => `<div class="u-kv"><span class="u-mut">${esc(k)}</span><span>${t.why[k]}</span></div>`).join("")}
-    <div class="u-kv"><span>📦 Товар повернувся</span><span>${t.back}</span></div><div class="u-kv"><span>⚠️ Проблеми з товаром</span><span>${t.probs}</span></div></div>`;
+    <div class="u-card"><div class="u-kv"><span>💵 Готівка · ${t.paid_stops} ${plural(t.paid_stops, "точка", "точки", "точок")}</span><b>${money(t.cash)}</b></div>
+    ${r.expenses.map(x => `<div class="u-kv"><span>− ${esc(x.kind)}</span><b>${money(x.sum)}</b></div>`).join("")}</div>
+    <div class="u-card"><div class="u-kv"><span>🔴 Не забрано</span><b>${money(t.unpaid)}</b></div>
+    ${Object.keys(t.why).map(k => `<div class="u-kv"><span class="u-mut">${esc(k)}</span><b>${t.why[k]}</b></div>`).join("")}
+    <div class="u-kv"><span>📦 Товар повернувся</span><b>${t.back}</b></div><div class="u-kv"><span>⚠️ Проблеми з товаром</span><b>${t.probs}</b></div></div>`;
   if (t.left) { h += `<div class="u-card red"><b>Ще ${t.left} ${plural(t.left, "точка", "точки", "точок")} без відмітки.</b> Касу здати не можна.</div>`; return [h, [["back wide", "← До списку", "list"]]]; }
   if (S.cfg.daily) return [h, [["back", "← Назад", "list"], ["go", "Далі: звіт за день →", "today"]]];
   return [h, [["back", "← Назад", "list"], ["go", `🏁 Здаю касу<br>${money(t.hand)}`, "hand"]]];
@@ -560,13 +572,13 @@ function vClose(){
 function vDone(){
   const d = S.done;
   return [`<div class="u-center"><div style="font-size:64px">🏁</div><div class="u-h2">Касу здано</div><div class="u-big">${money(d.hand)}</div><div class="u-mut">${esc(d.title)}</div>${d.crew && d.crew.length > 1 ? `<div class="u-mut">👥 ${esc(d.crew.join(" + "))} · усе навпіл</div>` : ""}</div>
-    ${d.run && S.cfg.daily ? `<button class="u-btn secondary wide left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-cap" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span><span>›</span></button>` : ""}`, [["go", "Готово", "exit"]]];
+    ${d.run && S.cfg.daily ? `<button class="u-btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-sub" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span></button>` : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
 const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost};
 const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list"};
 
-const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go off":"primary", "go soft":"primary soft", "blue wide":"outline"};
+const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go off":"primary", "go soft":"soft", "blue wide":"outline"};
 function drawDock(dock){       // унизу — «назад» і одна головна синя дія екрана
   $("dock").hidden = !dock.length;
   $("dock").innerHTML = dock.map(([cls, label, act]) => {
@@ -691,6 +703,7 @@ const A = {
     if (j) { $("notetext").value = ""; $("note").hidden = true; $("mic").hidden = !S.cfg.admin; toast("Записав"); buzz("success"); }
   },
 };
+document.addEventListener("toggle", ev => { const d = ev.target; if (d.matches && d.matches("details.u-fold")) S.open[d.dataset.k] = d.open; }, true);
 document.addEventListener("click", ev => {
   const el = ev.target.closest("[data-a]");
   if (!el || el.disabled || busy) return;
