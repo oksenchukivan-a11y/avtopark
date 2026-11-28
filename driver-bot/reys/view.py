@@ -78,7 +78,7 @@ def stop_view(st, i, people):
         "pay": [{"k": k, "name": _debt_name(p) if p["old"] else f"№ {p['no']} · сьогодні", "sum": p["sum"],
                  "old": p["old"]} for k, p in enumerate(e.payable(st))],
         "over": round(-st["sheet_debt"], 2) if st["sheet_debt"] <= -e.MIN_DEBT else 0,
-        "probs": [{"text": f"{e.PROBLEMS[p['kind']]}: {p['item']}{e.qty_txt(p)}", "cut": p["cut"]}
+        "probs": [{"text": e.prob_txt(p), "cut": p["cut"]}
                   for p in st["probs"]],
         "status": None if not s else {
             "kind": s["kind"], "text": s["text"], "cash": s["cash"], "reason": s.get("reason", ""),
@@ -100,4 +100,5 @@ def run_view(run):
             "vehicles": run.get("vehicles") or [], "post": run.get("post") or None,
             "stops": stops, "order": order, "left_sum": left, "totals": t,
             "expenses": [{"kind": x["kind"], "sum": x["sum"]} for x in run["expenses"]],
-            "reasons": e.REASONS, "problems": e.PROBLEMS, "other_kinds": list(e.OTHER_KINDS)}
+            "reasons": e.REASONS, "problems": e.PROBLEMS, "other_kinds": list(e.OTHER_KINDS),
+            "reason_btn": e.REASON_BTN, "reason_icons": e.REASON_ICONS, "problem_icons": e.PROBLEM_ICONS}

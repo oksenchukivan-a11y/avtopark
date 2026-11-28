@@ -24,7 +24,7 @@ def _row(st, ride, debts):
     got = round(sum(a["paid"] for a in s.get("alloc", []) if a["ref"] in refs), 2)
     name = f"<b>{h(st['name'])}</b>"
     probs = [p for p in st.get("probs", []) if p["inv"] in {i["no"] for i in ride} or p["inv"] == "—"]
-    extra = "".join(f"\n⚠️ {h(e.PROBLEMS.get(p['kind'], p['kind']))}: {h(p['item'])}"
+    extra = "".join(f"\n{e.PROBLEM_ICONS.get(p['kind'], '⚠️')} {h(e.PROBLEMS.get(p['kind'], p['kind']))}: {h(p['item'])}"
                     + (f" × {p['qty']}" if p.get("qty") else "") + (f" (−{e.money(p['cut'])})" if p["cut"] else "")
                     for p in probs)
     kind = s.get("kind")

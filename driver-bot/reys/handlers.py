@@ -144,7 +144,7 @@ def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, p
     tail.init()
     fold.init()
     returns.ON_RETURN = on_return
-    daily.VEHICLES = {str(k): str(v) for k, v in (vehicles or {}).items()}
+    daily.set_fleet(vehicles)
     daily.KM_FOR, daily.TO_REPORTS, daily.ON_PHOTO, daily.PARCELS = km_for, to_reports, on_damage_photo, expected_parcels
     for tg_id, name in (people or {}).items():
         store.set_name(tg_id, name)
@@ -569,7 +569,7 @@ async def msg_damage_photo(m: Message):
     if ADMIN and ADMIN != uid and not row.get("test"):
         try:
             who = store.known_people().get(uid, "")
-            await m.bot.send_photo(ADMIN, file_id, caption=f"⚠️ Пошкодження: {daily.VEHICLES.get(car, car)}\n{desc}\n{who}"[:1000])
+            await m.bot.send_photo(ADMIN, file_id, caption=f"⚠️ Пошкодження: {daily.car_name(car)}\n{desc}\n{who}"[:1000])
         except Exception as e:
             log.warning("reys: фото пошкодження власникові не надіслано: %s", e)
     sent(await m.answer("📷 Фото записав. Дякую."))          # саме фото не стираємо: воно — доказ

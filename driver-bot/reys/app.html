@@ -93,13 +93,24 @@ input.sum:focus{outline:none;border-color:var(--accent)}
 .chip{padding:12px 16px;border-radius:999px;border:2px solid var(--line);background:var(--surface);font:inherit;font-weight:700;color:var(--ink)}
 .chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .chip.dim{opacity:.45}
+.cars{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.cartile{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 8px 12px;border-radius:18px;border:2px solid var(--line);
+  background:var(--surface);color:var(--ink);font:inherit;text-align:center;min-height:132px}
+.cartile b{font-size:15px;line-height:1.2}
+.cartile .car{width:100%;max-width:150px;height:auto}
+.cartile.on{border-color:var(--accent);background:var(--accent-soft)}
+.cartile i{position:absolute;top:8px;right:8px;min-width:26px;height:26px;border-radius:13px;background:var(--accent);color:var(--on-accent);font-style:normal;font-weight:800;display:grid;place-items:center}
+.cars.ask .cartile{border-color:var(--accent);border-style:dashed}
+.cars.shake{animation:shake .35s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media (prefers-reduced-motion: reduce){.cars.shake{animation:none}}
+.btn.go.soft{opacity:.55}
 .mic{position:fixed;right:max(14px, env(safe-area-inset-right, 0px));bottom:calc(104px + env(safe-area-inset-bottom, 0px));width:58px;height:58px;border-radius:50%;
   border:2px solid var(--line);background:var(--surface);color:var(--ink);font-size:26px;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:30}
 .notebox{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:2px solid var(--line);border-radius:18px 18px 0 0;
   padding:12px max(14px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));box-shadow:0 -6px 22px rgba(0,0,0,.2)}
 .notebox textarea{width:100%;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:500 17px system-ui;padding:10px}
 .notebox .two{margin-top:8px}
-.np{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.24em}
 .tailchip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--bank-soft);color:var(--bank);font-weight:700;font-size:13px}
 textarea.note{width:100%;margin-top:10px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:500 17px system-ui;padding:12px}
 .btn.mini{min-height:52px;padding:8px 10px;font-size:15px;line-height:1.25}
@@ -201,7 +212,12 @@ function vMenu(){
   let h = `<div class="top"><h1>🚚 Рейс</h1></div>`;
   if (m.locked)          // у рейсі вже є гроші чи відмітки — його не можна загубити
     return [h + `<div class="card debt"><b>У тебе відкритий рейс з відмітками.</b><div>Спершу здай у ньому касу.</div></div>`, [["back wide", "← До рейсу", "list"]]];
-  if (S.run) h += `<div class="card debt">Відкритий рейс закриється, відмітки в ньому не збережуться.</div>`;
+  if (S.run) {               // власник 28.11: «не зрозумів» — кажемо, що саме станеться і що натиснути
+    const marked = S.run.stops.some(x => x.status) || S.run.expenses.length > 0 || S.run.stops.some(x => x.probs.length);
+    h += marked
+      ? `<div class="card debt"><b>У рейсі «${esc(S.run.title)}» вже є відмітки.</b><div>Відкриєш іншу путівку — ці відмітки пропадуть. Щоб їх зберегти, натисни «← Назад» і здай касу.</div></div>`
+      : `<div class="card"><b>Зараз відкрито: ${esc(S.run.title)}.</b><div>У ньому ще нічого не відмічено. Відкриєш іншу путівку — ця просто закриється, нічого не пропаде. Передумав — «← Назад».</div></div>`;
+  }
   if (m.note) h += `<div class="card">${esc(m.note)}</div>`;
   if (m.sheets.length) h += `<div class="muted">Яку путівку відкрити?</div>`;
   else if (!m.note) h += `<div class="card">Путівок на сьогодні ще немає.</div>`;
@@ -247,12 +263,13 @@ function vList(){
   const pct = t.stops ? Math.round(100 * (t.stops - todo.length) / t.stops) : 100;
   let h = `<div class="top"><h1>${esc(r.title)}</h1><button class="icon" data-a="menu">⋯</button></div>
   ${S.cfg.daily && (r.vehicles || []).length ? `<div class="two" style="margin:-4px 0 10px"><button class="btn mini" data-a="veh"><span>🚐 ${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}<br><span class="small muted">змінити авто</span></span></button>
-    <button class="btn mini" data-a="post"><span>${NP} Пошта<br><span class="small muted">${postTxt(r.post)}</span></span></button></div>` : ""}
+    <button class="btn mini" data-a="post"><span>${POST} Пошта<br><span class="small muted">${postTxt(r.post)}</span></span></button></div>` : ""}
   ${r.crew && r.crew.length > 1 ? `<div class="small muted" style="margin:-6px 0 10px">👥 ${esc(r.crew.join(" + "))} · рейс і каса спільні, усе навпіл</div>` : ""}
   <div class="card"><div class="count">${todo.length ? `Лишилось ${todo.length} з ${t.stops}` : "Усі точки відмічено"}</div>
     <div class="track"><i></i><u style="width:${pct}%"></u><s style="left:${Math.min(96, Math.max(4, pct))}%">🚚</s><em>🏁</em></div></div>
   <div class="two"><div class="card"><div class="small muted">💰 Ще зібрати</div><div class="v">${money(r.left_sum)}</div></div>
     <div class="card"><div class="small muted">💵 Зібрано</div><div class="v green">${money(t.cash)}</div></div></div>`;
+  if (r.demo && todo.length) h += `<button class="btn left" data-a="skip"><span>⏩ Одразу до каси<br><span class="small muted" style="font-weight:500">навчальний рейс: відмітити решту точок одним дотиком</span></span><span>›</span></button>`;
   todo.forEach(s => h += rowHtml(s));
   if (!todo.length) h += `<div class="card ok">🟢 Можна здавати касу</div>`;
   if (done.length) { h += fold("done", "Відмічено", done.length); if (S.open.done) done.forEach(s => h += doneRow(s)); }
@@ -274,7 +291,7 @@ function vCard(){
     ${mgrBtns(st) || `<button class="btn nophone" data-a="nophone" data-n="">📞 Менеджер</button>`}</div></div>`;
   if (st.ride.length) h += `<div class="card"><b class="h">📦 Сьогодні${st.free ? ` <span class="nopay">без оплати</span>` : ""}</b>
     ${st.ride.map(x => `<div class="line"><span>№ ${esc(x.no)}${x.who ? ` · <span class="muted">${esc(x.who)}</span>` : ""}${x.bo && !st.free ? ` <span class="nopay">без оплати</span>` : ""}${x.tail ? ` <span class="tailchip">${esc(x.tail)}</span>` : ""}</span><span>${money(x.orig ?? x.sum)}</span></div>`).join("")}
-    ${st.probs.map(p => `<div class="line"><span>⚠️ ${esc(p.text)}</span><span class="red">${p.cut ? "−" + money(p.cut) : ""}</span></div>`).join("")}
+    ${st.probs.map(p => `<div class="line"><span>${esc(p.text)}</span><span class="red">${p.cut ? "−" + money(p.cut) : ""}</span></div>`).join("")}
     ${st.after != null ? `<div class="line total"><b>💰 Після повернення</b><span>${money(st.after)}</span></div>` : ""}</div>`;
   if (st.wait.length) h += `<div class="card wait"><b class="h">⏸ Не їде сьогодні</b>${st.wait.map(w => `<div class="line"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><span>${money(w.sum)}</span></div>`).join("")}</div>`;
   if (st.debts.length) h += `<div class="card debt"><div class="line"><b>🔴 Борг</b><span>${money(st.debt)}</span></div>
@@ -328,14 +345,9 @@ function updPick(){            // поле суми не чіпаємо, щоб 
   $("pt").textContent = money(p.total); $("pv").innerHTML = p.body; drawDock(p.dock);
 }
 function vReasons(){
-  const st = stop();
+  const st = stop(), R = S.run.reason_btn || {}, I = S.run.reason_icons || {};
   return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="big red">${money(st.due)}</div><div class="muted">🚫 не забрав. Чому?</div>
-    <button class="btn blue left" data-a="none" data-r="acct"><span>💳 Скине на рахунок</span><span>›</span></button>
-    <button class="btn left" data-a="none" data-r="mgr"><span>🤝 Домовилась з менеджером</span><span>›</span></button>
-    <button class="btn left" data-a="none" data-r="nomoney"><span>⏳ Нема грошей</span><span>›</span></button>
-    <button class="btn left" data-a="none" data-r="closed"><span>🔒 Зачинено, нікого нема</span><span>›</span></button>
-    <button class="btn left" data-a="none" data-r="atpoint"><span>📦 Залишив на точці</span><span>›</span></button>
-    <button class="btn left" data-a="none" data-r="other"><span>🤝 Залишив у іншого клієнта</span><span>›</span></button>`, [["back", "← Назад", "card"]]];
+    ${Object.keys(R).map(k => `<button class="btn${k === "acct" ? " blue" : ""} left" data-a="none" data-r="${k}"><span>${I[k] || ""} ${esc(R[k])}</span><span>›</span></button>`).join("")}`, [["back", "← Назад", "card"]]];
 }
 function vBlock(){
   const st = stop();
@@ -350,11 +362,11 @@ function vBlock(){
 function vProblem(){
   const st = stop(), P = S.run.problems;
   return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="count" style="margin:8px 0">⚠️ Що з товаром?</div>
-    ${Object.keys(P).map(k => `<button class="btn left" data-a="kind" data-k="${k}"><span>${esc(P[k][0].toUpperCase() + P[k].slice(1))}</span><span>›</span></button>`).join("")}`, [["back", "← Назад", "card"]]];
+    ${Object.keys(P).map(k => `<button class="btn left" data-a="kind" data-k="${k}"><span>${(S.run.problem_icons || {})[k] || "⚠️"} ${esc(P[k][0].toUpperCase() + P[k].slice(1))}</span><span>›</span></button>`).join("")}`, [["back", "← Назад", "card"]]];
 }
 function vItems(){              // рішення власника 26.11: повернення й відмова — списком
   const st = stop(), its = S.items || [], ps = S.psel;
-  let h = `<b>📍 ${esc(st.name.toUpperCase())}</b><div class="count" style="margin:8px 0">⚠️ ${esc(S.run.problems[S.kind])}</div><div class="muted">Познач усі позиції, потім «Готово». Не всі штуки — олівець.</div>`;
+  let h = `<b>📍 ${esc(st.name.toUpperCase())}</b><div class="count" style="margin:8px 0">${(S.run.problem_icons || {})[S.kind] || "⚠️"} ${esc(S.run.problems[S.kind])}</div><div class="muted">Познач усі позиції, потім «Готово». Не всі штуки — олівець.</div>`;
   if (its.length > 1) h += `<button class="btn" data-a="pall">${its.every((x, n) => ps[n] !== undefined) ? "☐ Зняти всі" : "☑️ Позначити всі"}</button>`;
   const invs = [...new Set(its.map(x => x.ii))];
   let last = null;
@@ -369,7 +381,7 @@ function vItems(){              // рішення власника 26.11: пов
 }
 function vQty(){
   const x = S.item;
-  return [`<div class="count">⚠️ ${esc(S.run.problems[S.kind])}</div><div class="card"><b>${esc(x.name)}</b><div class="muted">у накладній ${x.qty} шт · ${money(x.price)}</div></div>
+  return [`<div class="count">${(S.run.problem_icons || {})[S.kind] || "⚠️"} ${esc(S.run.problems[S.kind])}</div><div class="card"><b>${esc(x.name)}</b><div class="muted">у накладній ${x.qty} шт · ${money(x.price)}</div></div>
     <div class="muted">Скільки штук?</div>
     <div class="pair" style="grid-template-columns:72px 1fr 72px;align-items:center"><button class="btn" data-a="qty" data-d="-1">−</button><div class="big" style="text-align:center">${S.qty}</div><button class="btn" data-a="qty" data-d="1">+</button></div>
     <div class="card"><div class="line"><span>Мінус із накладної</span><span>${money(S.qty * x.price)}</span></div></div>
@@ -385,18 +397,31 @@ function vExpense(){
   return [h, [["back", "← Назад", "list"], ["go", "Записати", "saveexp"]]];
 }
 function carName(code){ const v = (S.cfg.vehicles || []).find(x => x.code === code); return v ? v.name : code; }
-function vVeh(){               // рішення власника 27.11: авто — на старті; пересів — додав ще одне, у порядку поїздки
+function carSvg(v){            // проста машинка збоку: колір кузова справжній, електричка — з блискавкою
+  const c = v.color || "#e3e6e8", glass = "#b9d3e6", edge = "rgba(0,0,0,.28)";
+  const van = v.kind !== "small";
+  const body = van ? "M6 46V20q0-8 8-8h62q6 0 10 6l10 13h10q8 0 8 8v7z" : "M12 46V28q0-8 8-8h42q6 0 10 5l12 10h16q8 0 8 7v4z";
+  const win = van ? "M80 17l9 13H72V17z" : "M64 24l10 10H56V24z";
+  const side = van ? "" : `<rect x="22" y="24" width="28" height="9" rx="2" fill="${glass}" stroke="${edge}" stroke-width="1"/>`;
+  const w1 = van ? 30 : 34, w2 = van ? 92 : 90, r = van ? 8.5 : 7.5;
+  const bolt = v.ev ? `<path d="M${van ? 46 : 16} ${van ? 20 : 37}l-7 11h6l-3 9 11-13h-6l3-7z" fill="#f5c518" stroke="#8a6d00" stroke-width="1" stroke-linejoin="round" transform="${van ? "" : "translate(26,-14)"}"/>` : "";
+  return `<svg class="car" viewBox="0 0 120 60" role="img" aria-label="${esc(v.name)}"><path d="${body}" fill="${c}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="${win}" fill="${glass}" stroke="${edge}" stroke-width="1"/>${side}${bolt}
+    <circle cx="${w1}" cy="47" r="${r}" fill="#2b2f33"/><circle cx="${w1}" cy="47" r="${r / 2.6}" fill="#c9ced3"/>
+    <circle cx="${w2}" cy="47" r="${r}" fill="#2b2f33"/><circle cx="${w2}" cy="47" r="${r / 2.6}" fill="#c9ced3"/></svg>`;
+}
+function vVeh(){               // рішення власника 27–28.11: авто — на старті, великими плитками з картинкою; пересів — додав ще одне
   if (!S.veh) S.veh = (S.run.vehicles || []).slice();
-  const has = (S.run.vehicles || []).length > 0;
-  let h = `<div class="count">🚐 ${has ? "Змінити авто" : "Яким авто їдеш?"}</div><div class="muted">${has ? "Пересів — додай авто, на якому їдеш зараз. Помилився — зніми зайве." : "Пересядеш за день — додаси ще одне."}</div>`;
+  const has = (S.run.vehicles || []).length > 0, none = !S.veh.length;
+  let h = `<div class="count">🚐 ${has ? "Змінити авто" : "Яким авто їдеш?"}</div><div class="muted" id="vehhint">${has ? "Пересів — торкнись авто, на якому їдеш зараз. Помилився — торкнись ще раз, щоб зняти." : "Торкнись свого авто. Пересядеш за день — додаси ще одне."}</div><div class="cars${none ? " ask" : ""}">`;
   (S.cfg.vehicles || []).forEach(v => {
     const n = S.veh.indexOf(v.code);
-    h += `<button class="btn left${n >= 0 ? " blue" : ""}" data-a="vehtoggle" data-c="${esc(v.code)}"><span>${n >= 0 ? "✅" : "⬜️"} ${esc(v.name)}</span><span>${n >= 0 && S.veh.length > 1 ? n + 1 : ""}</span></button>`;
+    h += `<button class="cartile${n >= 0 ? " on" : ""}" data-a="vehtoggle" data-c="${esc(v.code)}">${carSvg(v)}<b>${esc(v.name)}</b>${v.ev ? `<span class="small muted">⚡ електричка</span>` : ""}${n >= 0 ? `<i>${S.veh.length > 1 ? n + 1 : "✓"}</i>` : ""}</button>`;
   });
-  return [h, [["back", has ? "← Назад" : "← Меню", has ? "list" : "tomenu"], [S.veh.length ? "go" : "go off", has ? "Записати" : "Далі →", "saveveh"]]];
+  h += `</div>`;
+  return [h, [["back", has ? "← Назад" : "← Меню", has ? "list" : "tomenu"], [none ? "go soft" : "go", has ? "Записати" : "Далі →", "saveveh"]]];
 }
-// знак Нової пошти (власник 28.11); геометрія — з Wikimedia Commons, файл Nova_Poshta_2014_logo.svg
-const NP = `<svg class="np" viewBox="-80.59 -101.33 79.95 78.81" role="img" aria-label="Нова пошта"><g fill="#ed1c24"><path d="m -16.956696,-77.792282 c 0.2375,-0.075 0.55,0.075 0.8625,0.4875 0,0 0,0 14.1249996,13.825 0.825,0.825 0.825,2.075 0,2.6875 0,0 0,0 -14.1249996,14.0375 -0.3125,0.4125 -0.625,0.5125 -0.8625,0.3875 -0.2375,-0.125 -0.3875,-0.4875 -0.3875,-1.0125 l 0,-29.5125 c 0,-0.5125 0.15,-0.825 0.3875,-0.9 z"/><path d="m -41.119196,-100.82978 1,0 0.9625,0.4 c 0,0 0,0 14.5375,14.449998 0.625,0.825 0.4125,1.45 -0.625,1.45 0,0 0,0 -6.025,0 -1.0375,0 -1.8625,0.825 -1.8625,1.8625 0,0 0,0 0,10.725 0,1.0375 -0.8375,1.8625 -2.0875,1.8625 0,0 0,0 -10.5875,0 -1.0375,0 -1.875,-0.825 -1.875,-1.8625 0,0 0,0 0,-10.725 0,-1.0375 -0.825,-1.8625 -1.875,-1.8625 l -6.4375,0 c -1.0375,0 -1.25,-0.625 -0.625,-1.45 0,0 0,0 14.55,-14.449998 l 0.95,-0.4 z"/><path d="m -63.894196,-78.104782 c 0.2625,0.125 0.425,0.4875 0.425,1.0125 l 0,30.125 c 0,0.525 -0.1625,0.8375 -0.425,0.9375 -0.25,0.1 -0.6125,0 -1.0375,-0.3125 0,0 0,0 -14.3375,-14.45 -0.825,-0.6125 -0.825,-1.8625 0,-2.6875 0,0 0,0 14.3375,-14.2375 0.425,-0.4125 0.7875,-0.5125 1.0375,-0.3875 z"/><path d="m -45.806696,-54.392282 c 0,0 0,0 10.5875,0 1.25,0 2.0875,0.825 2.0875,1.8625 0,0 0,0 0,11.35 0,1.2375 0.825,2.0625 1.8625,2.0625 l 5.6125,0 c 1.0375,0 1.45,0.6125 0.625,1.2375 0,0 0,0 -14.125,14.2375 -0.425,0.4125 -0.9375,0.625 -1.4625,0.625 -0.5125,0 -1.0375,-0.2125 -1.45,-0.625 0,0 0,0 -14.125,-14.2375 -0.8375,-0.625 -0.425,-1.2375 0.6125,-1.2375 0,0 0,0 6.025,0 1.05,0 1.875,-0.825 1.875,-2.0625 0,0 0,0 0,-11.35 0,-1.0375 0.8375,-1.8625 1.875,-1.8625 z"/></g></svg>`;
+const POST = "📮";            // власник 28.11: пошта буває різна (НП, Delivery, Укрпошта) — значок загальний
 function postTxt(p){ return p ? `📤 ${p.sent} · 📥 ${p.received}` : "ще не вводив"; }
 function parcelsHtml(){        // місце під наступний етап: посилки, які мають прийти, з бланків замовлень
   const ps = S.parcels || [];
@@ -405,7 +430,7 @@ function parcelsHtml(){        // місце під наступний етап:
 }
 function vPost(){              // рішення власника 27.11: пошта двома числами й будь-коли — отримують зранку або в кінці маршруту
   if (!S.post) { const p = S.run.post || {}; S.post = {sent: p.sent ? String(p.sent) : "", received: p.received ? String(p.received) : ""}; }
-  const h = `<div class="count">${NP} Нова пошта за сьогодні</div><div class="muted">Скільки ящиків разом за день. Можна дописати пізніше.</div>
+  const h = `<div class="count">${POST} Пошта за сьогодні</div><div class="muted">Скільки ящиків разом за день. Можна дописати пізніше.</div>
     <div class="card"><b class="h">📤 Відправив</b><input class="sum" id="psent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.sent)}"></div>
     ${parcelsHtml()}
     <div class="card"><b class="h">📥 Отримав</b><input class="sum" id="precv" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(S.post.received)}"></div>`;
@@ -417,7 +442,7 @@ function vDay(){               // те, що раніше було вечірн�
   const d = S.day, cars = S.run.vehicles || [];
   let h = `<div class="count">📋 Звіт за день</div><div class="muted">Точки, кілометри й штуки порахуються самі</div>
     <div class="card"><b class="h">📦 Скільки ящиків розвіз?</b><input class="sum" id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div>
-    <div class="card"><b class="h">${NP} Нова пошта: перевір</b><div class="two">
+    <div class="card"><b class="h">${POST} Пошта: перевір</b><div class="two">
       <div><div class="small muted">📤 Відправив</div><input class="sum" id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div>
       <div><div class="small muted">📥 Отримав</div><input class="sum" id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div>
     <div class="card"><b class="h">🚐 ${esc(cars.map(carName).join(", "))}</b>
@@ -536,9 +561,16 @@ const A = {
   post: async () => { S.post = null; S.parcels = []; go("post"); const j = await api("parcels"); if (j && j.parcels && j.parcels.length && S.scr === "post") { S.parcels = j.parcels; render(true); } },
   savepost: async () => { if (await api("post", {sent:S.post.sent || "0", received:S.post.received || "0"})) { S.post = null; S.day = null; toast("Записано"); go("list"); } else render(true); },
   vehtoggle: d => { S.veh = S.veh.includes(d.c) ? S.veh.filter(x => x !== d.c) : S.veh.concat(d.c); render(true); },
-  saveveh: async () => { if (await api("vehicle", {codes:S.veh})) { S.veh = null; go("list"); } else render(true); },
+  saveveh: async () => {
+    if (!S.veh.length) {       // кнопка жива: підказує, що зробити, а не мовчить
+      toast("Спершу торкнись свого авто"); buzz("error");
+      const box = document.querySelector(".cars"); if (box) { box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake"); }
+      return;
+    }
+    if (await api("vehicle", {codes:S.veh})) { S.veh = null; go("list"); } else render(true); },
   tomenu: async () => { if (await api("menu")) { S.veh = null; S.scr = "menu"; render(); } },
   today: () => go("day"),
+  skip: async () => { if (await api("skip")) { toast("Точки відмічено — можна здавати касу"); go("list"); } },
   dayok: d => { S.day.ok = d.v === "1"; render(true); },
   daycar: d => { S.day.car = d.c; render(true); },
   exit: () => { tg && tg.close ? tg.close() : go("menu"); },

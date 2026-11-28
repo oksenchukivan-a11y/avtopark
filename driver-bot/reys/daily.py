@@ -9,12 +9,13 @@ import inspect
 import json
 import logging
 import os
+import re
 from datetime import datetime
 
 from . import engine, onec, store
 
 log = logging.getLogger("reys")
-VEHICLES: dict = {}          # {код авто: назва} — дає бот у setup(); без цього звіту за день у рейсі немає
+VEHICLES: dict = {}          # {код авто: назва або вигляд} — дає бот у setup(); без цього звіту за день у рейсі немає
 KM_FOR = None                # функція бота: (коди авто, день) → (км, деталі) або None
 TO_REPORTS = None            # функція бота: (рядок-словник) — запис у таблицю старого звіту
 ON_PHOTO = None              # функція бота: (bot, tg_id, file_id, авто, опис) — фото пошкодження
@@ -24,7 +25,7 @@ REAL = "Document_РеализацияТоваровУслуг"
 FIELDS = ("run_id", "tg_id", "day", "sheet_ref", "route", "vehicle", "boxes", "points", "pieces", "boxes_received",
           "boxes_sent", "vehicle_ok", "damage_vehicle", "damage_desc", "damage_photo", "hours_fact", "km", "km_detail",
           "share", "km_owner", "full_boxes", "full_points", "full_pieces", "started_at", "closed_at", "test", "src",
-          "sent", "sent_mode", "ts")
+          "sent", "sent_mode", "vehicle_log", "ts")
 
 
 def enabled() -> bool:
@@ -40,16 +41,44 @@ def init():
             vehicle_ok INTEGER, damage_vehicle TEXT, damage_desc TEXT, damage_photo TEXT,
             hours_fact REAL, km REAL, km_detail TEXT, share REAL, km_owner INTEGER,
             full_boxes REAL, full_points REAL, full_pieces REAL, started_at TEXT, closed_at TEXT,
-            test INTEGER DEFAULT 0, src TEXT DEFAULT 'reys', sent INTEGER DEFAULT 0, sent_mode TEXT, ts TEXT,
+            test INTEGER DEFAULT 0, src TEXT DEFAULT 'reys', sent INTEGER DEFAULT 0, sent_mode TEXT, vehicle_log TEXT, ts TEXT,
             UNIQUE(run_id, tg_id));
         CREATE TABLE IF NOT EXISTS reys_photo_wait(tg_id INTEGER PRIMARY KEY, run_id INTEGER, ts TEXT);
         """)
-        if "sent_mode" not in {r["name"] for r in c.execute("PRAGMA table_info(reys_daily)")}:
-            c.execute("ALTER TABLE reys_daily ADD COLUMN sent_mode TEXT")
+        have = {r["name"] for r in c.execute("PRAGMA table_info(reys_daily)")}
+        for col in ("sent_mode", "vehicle_log"):
+            if col not in have:
+                c.execute(f"ALTER TABLE reys_daily ADD COLUMN {col} TEXT")
+
+
+def look(code, raw):
+    """Авто для екрана вибору: назва, тип кузова, колір, чи електричка. Бот дає назву або словник
+    {name, kind: van|small, color: '#rrggbb', ev: True}; чого немає — вгадуємо з назви."""
+    d = raw if isinstance(raw, dict) else {"name": raw}
+    name = str(d.get("name") or code)
+    low = name.casefold()
+    kind = d.get("kind") if d.get("kind") in ("van", "small") else ("small" if any(x in low for x in ("kangoo", "caddy", "berlingo", "partner", "leaf")) else "van")
+    color = str(d.get("color") or "")
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        color = "#e3e6e8"
+    ev = bool(d.get("ev")) if "ev" in d else any(x in low for x in ("z.e", "електро", "electric", "leaf"))
+    return {"code": str(code), "name": name, "kind": kind, "color": color, "ev": ev}
+
+
+def set_fleet(vehicles):
+    """Парк із setup(): зберігаємо вже з виглядом. Порядок — як дав бот."""
+    VEHICLES.clear()
+    for k, v in (vehicles or {}).items():
+        VEHICLES[str(k)] = look(k, v)
+
+
+def car_name(code) -> str:
+    v = VEHICLES.get(code)
+    return (v["name"] if isinstance(v, dict) else str(v)) if v else str(code or "")
 
 
 def vehicles_view():
-    return [{"code": k, "name": v} for k, v in VEHICLES.items()]
+    return [look(k, v) for k, v in VEHICLES.items()]
 
 
 def set_vehicles(run, codes):
@@ -139,7 +168,8 @@ def write(run_id, run, team, test):
             vehicle_ok=1 if d["ok"] else 0, damage_vehicle=d["damage_vehicle"], damage_desc=d["damage_desc"],
             damage_photo=None, hours_fact=hours, km=None, km_detail=None, share=share, km_owner=1 if n == 0 else 0,
             full_boxes=d["boxes"], full_points=points, full_pieces=None, started_at=started, closed_at=closed,
-            test=1 if test else 0, src="reys", sent=0, sent_mode=None, ts=store.now()))
+            test=1 if test else 0, src="reys", sent=0, sent_mode=None,
+            vehicle_log=json.dumps(run.get("vehicle_log") or [], ensure_ascii=False), ts=store.now()))
     with store.db() as c:
         c.executemany(f"INSERT OR REPLACE INTO reys_daily({', '.join(FIELDS)}) VALUES({', '.join('?' * len(FIELDS))})",
                       [tuple(r[f] for f in FIELDS) for r in rows])

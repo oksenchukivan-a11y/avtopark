@@ -440,7 +440,23 @@ async def a_vehicle(uid, a):
         raise Bad(str(e)) from None
     if cars != was:
         store.log(run_id, uid, "vehicle", cars=cars, was=was)     # кожна пересадка лишається в журналі
+        run.setdefault("vehicle_log", []).append({"ts": store.now(), "cars": cars})   # з якого моменту яке авто
         store.save(run_id, run)
+    return {}
+
+
+async def a_skip(uid, a):
+    """Навчальний рейс: «одразу до каси» — щоб дійти до здачі каси й витрат, не проклацуючи кожну точку."""
+    run_id, run = _run(uid)
+    if not run.get("demo"):
+        raise Bad("Так можна тільки в навчальному рейсі")
+    n = 0
+    for st in engine.route(run):
+        if not st["status"]:
+            (engine.pay_all if engine.due(st) > 0 else engine.mark_given)(st, uid)
+            n += 1
+    store.log(run_id, uid, "skip", stops=n)
+    store.save(run_id, run)
     return {}
 
 
@@ -559,7 +575,7 @@ async def after_close(uid, run, who):
     d = run.get("daily") or {}
     if d and not d["ok"]:                                # фото пошкодження — у чаті, як у старому звіті
         try:
-            car = daily.VEHICLES.get(d["damage_vehicle"], d["damage_vehicle"])
+            car = daily.car_name(d["damage_vehicle"])
             hd.sent(await bot.send_message(uid, f"📷 <b>Надішли сюди фото пошкодження</b>\n{car}: {d['damage_desc']}",
                                            parse_mode="HTML"))
         except Exception as e:
@@ -606,7 +622,7 @@ ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assig
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
            "fix": a_fix, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
-           "post": a_post, "parcels": a_parcels, "note": a_note}
+           "post": a_post, "parcels": a_parcels, "note": a_note, "skip": a_skip}
 
 
 # ---------- веб ----------

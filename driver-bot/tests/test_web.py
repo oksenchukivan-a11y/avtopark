@@ -349,7 +349,7 @@ def test_other_product_keeps_the_sum():
             before = run["stops"][0]["due"]
             assert not (await app.call("other", i=0, kind="refuse"))[1]["ok"]          # відмова — завжди з накладної
             st = (await app.call("other", i=0, kind="wrong"))[1]["run"]["stops"][0]
-            assert st["due"] == before and st["probs"] == [{"text": "не той товар: інший товар, не з накладної", "cut": 0.0}]
+            assert st["due"] == before and st["probs"] == [{"text": "🔁 не той товар: інший товар, не з накладної", "cut": 0.0}]
         tg = Tg()                                                                      # те саме кнопкою в чаті
         await tg.text("/reys")
         tg.screen = 1001
@@ -1257,4 +1257,47 @@ def test_return_is_reported_from_chat_buttons_too():
             assert [(e["kind"], e["test"]) for e in got] == [("back", 1)]
         finally:
             returns.ON_RETURN = None
+    asyncio.run(go())
+
+
+def test_same_icons_everywhere_fleet_looks_and_fast_forward():
+    """Власник 28.11: значки проблем однакові в застосунку й чаті; авто — картинкою свого кольору;
+    у навчальному рейсі «одразу до каси»; час пересадки записується."""
+    from reys import daily, engine, ui, build
+    from test_flow import Tg
+
+    async def go():
+        async with Drivers() as app:
+            run = (await app.call("start", id="demo"))[1]["run"]
+            assert run["problem_icons"] == engine.PROBLEM_ICONS and run["reason_icons"] == engine.REASON_ICONS
+            assert list(run["reason_btn"]) == list(engine.REASONS)                        # кожна причина має кнопку
+            st = build.demo_run(handlers.today())["stops"][0]
+            chat = [b[0] for row in ui.screen_problem(st, 0)[1] for b in row] + [b[0] for row in ui.screen_reasons(st, 0)[1] for b in row]
+            for k, icon in list(engine.PROBLEM_ICONS.items()) + list(engine.REASON_ICONS.items()):
+                assert any(t.startswith(icon + " ") for t in chat), (k, icon)             # ті самі значки на кнопках чату
+            # авто: бот дає назву або вигляд; чого немає — вгадуємо з назви
+            daily.set_fleet({"A": {"name": "Renault Master", "color": "#2f9e55"}, "B": "Renault Kangoo",
+                             "C": {"name": "Kangoo Z.E.", "color": "червоний"}})
+            try:
+                v = {x["code"]: x for x in (await app.call("state"))[1]["cfg"]["vehicles"]}
+                assert (v["A"]["kind"], v["A"]["color"], v["A"]["ev"]) == ("van", "#2f9e55", False)
+                assert (v["B"]["kind"], v["B"]["ev"]) == ("small", False) and v["C"]["ev"] is True and v["C"]["color"] == "#e3e6e8"
+                assert daily.car_name("A") == "Renault Master" and daily.car_name("?") == "?"
+                await app.call("vehicle", codes=["A"])
+                await app.call("vehicle", codes=["A", "C"])                                # пересів
+                rid, r = store.open_run(ME)
+                assert [x["cars"] for x in r["vehicle_log"]] == [["A"], ["A", "C"]] and all(x["ts"] for x in r["vehicle_log"])
+                j = (await app.call("skip"))[1]                                            # навчальний: одразу до каси
+                assert j["ok"] and j["run"]["totals"]["left"] == 0 and j["run"]["totals"]["cash"] > 0
+                assert (await app.call("close", daily={"boxes": 3, "ok": True}))[1]["ok"]
+                await daily.drain()
+                row = daily.rows(run_id=rid)[0]
+                assert [x["cars"] for x in json.loads(row["vehicle_log"])] == [["A"], ["A", "C"]] and row["vehicle"] == "A,C"
+            finally:
+                daily.set_fleet({})
+            # у справжньому рейсі перемотки немає
+            await app.call("assign", id="1c:" + SHEET, to=333)
+            await app.call("start", who=333, id="1c:" + SHEET)
+            j = (await app.call("skip", who=333))[1]
+            assert not j["ok"] and j["run"]["totals"]["left"] == 5
     asyncio.run(go())

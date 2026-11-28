@@ -97,8 +97,7 @@ def card_text(st, head=""):
             bo = " · 🟨 <b>БЕЗ ОПЛАТИ</b>" if "BO" in i["tags"] and not e.free(st) else ""
             lines.append(f"№ {h(i['no'])} · {e.money(e.orig_sum(st, i))}{bo}")       # сума як у накладній
         for p in st["probs"]:
-            lines.append(f"⚠️ {e.PROBLEMS[p['kind']]}: {h(p['item'])}{e.qty_txt(p)}"
-                         + (f" (−{e.money(p['cut'])})" if p["cut"] else ""))
+            lines.append(h(e.prob_txt(p)) + (f" (−{e.money(p['cut'])})" if p["cut"] else ""))
         if e.has_cuts(st):                              # щоб було видно: повернення відняте
             lines.append(f"💰 <b>Після повернення: {e.money(sum(i['sum'] for i in ride))}</b>")
         out.append(q(*lines))
@@ -195,9 +194,7 @@ def screen_sum(st, i, amount=None):
 
 def screen_reasons(st, i):
     return (f"📍 <b>{h(st['name'].upper())}</b>\n🚫 <b>Не забрав {e.money(e.due(st))}</b>\n" + q("Чому?"),
-            [[("💳 Скине на рахунок", f"r:rs:{i}:acct")], [("🤝 Домовилась з менеджером", f"r:rs:{i}:mgr")],
-             [("⏳ Нема грошей", f"r:rs:{i}:nomoney")], [("🔒 Зачинено, нікого нема", f"r:rs:{i}:closed")],
-             [("📦 Залишив на точці", f"r:rs:{i}:atpoint")], [("🤝 Залишив у іншого клієнта", f"r:rs:{i}:other")],
+            [[(f"{e.REASON_ICONS[k]} {e.REASON_BTN[k]}", f"r:rs:{i}:{k}")] for k in e.REASON_BTN] + [
              [("← Назад", f"r:o:{i}")]])
 
 
@@ -211,15 +208,15 @@ def screen_block(st, i):
 
 def screen_problem(st, i):
     return (f"📍 <b>{h(st['name'].upper())}</b>\n⚠️ <b>Проблема з товаром</b>\n" + q("Що сталося?"),
-            [[("Не вистачає", f"r:pk:{i}:miss"), ("Не той товар", f"r:pk:{i}:wrong")],
-             [("Пошкоджено", f"r:pk:{i}:dmg"), ("Клієнт відмовився", f"r:pk:{i}:refuse")],
+            [[(f"{e.PROBLEM_ICONS[k]} {e.PROBLEMS[k].capitalize()}", f"r:pk:{i}:{k}") for k in ("miss", "wrong")],
+             [(f"{e.PROBLEM_ICONS[k]} {e.PROBLEMS[k].capitalize()}", f"r:pk:{i}:{k}") for k in ("dmg", "refuse")],
              [("← Назад", f"r:o:{i}")]])
 
 
 def screen_items(st, i, kind, items, page=0, sel=None, per=8):
     """items — [(номер накладної в точці, номер позиції, назва, кількість, ціна)]. Кілька позицій — одним «Готово»."""
     sel = sel or {}
-    text = (f"📍 <b>{h(st['name'].upper())}</b>\n⚠️ <b>{e.PROBLEMS[kind].capitalize()}</b>\n"
+    text = (f"📍 <b>{h(st['name'].upper())}</b>\n{e.PROBLEM_ICONS[kind]} <b>{e.PROBLEMS[kind].capitalize()}</b>\n"
             + q("Познач усі позиції, потім «Готово».", "Не всі штуки — олівець ✏️ поруч."))
     rows = []
     for ii, li, n, qty, p in items[page * per:(page + 1) * per]:
@@ -256,7 +253,7 @@ def screen_qty(st, i, kind, ii, li, name, qty, page=0, chosen=False):
     if chosen:
         rows.append([("✖ Прибрати зі списку", f"r:pq:{i}:{kind}:{ii}:{li}:x:{page}")])
     rows.append([("← До списку", f"r:pg:{i}:{kind}:{page}")])
-    return (f"📍 <b>{h(st['name'].upper())}</b>\n⚠️ <b>{e.PROBLEMS[kind].capitalize()}</b>\n"
+    return (f"📍 <b>{h(st['name'].upper())}</b>\n{e.PROBLEM_ICONS[kind]} <b>{e.PROBLEMS[kind].capitalize()}</b>\n"
             + q(h(name), "Скільки штук?"), rows)
 
 
@@ -323,7 +320,7 @@ def report_parts(run, driver=""):
         else:
             rest.append(f"<b>{h(s['name'])}</b> · {h(st['text'])}")
         for p in s["probs"]:
-            rest.append(f"⚠️ {h(s['name'])}, № {h(p['inv'])}: {e.PROBLEMS[p['kind']]} — {h(p['item'])}{e.qty_txt(p)}")
+            rest.append(f"{e.PROBLEM_ICONS[p['kind']]} {h(s['name'])}, № {h(p['inv'])}: {e.PROBLEMS[p['kind']]} — {h(p['item'])}{e.qty_txt(p)}")
     head = "\n".join([
         f"🧾 <b>{title}</b>" + (f" · {h(driver)}" if driver else ""),
         f"💰 <b>{e.money(t['hand'])}</b> здано" + (f" · готівка {e.money(t['cash'])} − витрати {e.money(t['spent'])}" if t["spent"] else ""),
