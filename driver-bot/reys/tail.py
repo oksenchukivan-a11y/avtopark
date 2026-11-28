@@ -312,7 +312,7 @@ async def watch(bot):
 
 # ---------- після здачі каси: що лишилось на складі ----------
 
-async def left_behind(run, now=None, ignore=()):
+async def left_behind(run, now=None, ignore=(), parts=False):
     """Текст для власника: накладні міста за день, які не поїхали або повернулись, і окремо — накладні клієнтів,
     у яких у 1С не вказано місто (у рейс вони не потрапляють). None — усе розвезли."""
     now = now or datetime.now()
@@ -336,13 +336,17 @@ async def left_behind(run, now=None, ignore=()):
         body = "\n\n".join(f"№ {h(no)} · <b>{h(name)}</b>\n{h(engine.clean(mgr)) or 'менеджер не вказаний'}"
                              + (f" · {h(why)}" if why else "") for no, name, mgr, why in items[:top])
         return f"<blockquote>{body}" + (f"\n\n… і ще {len(items) - top}" if len(items) > top else "") + "</blockquote>"
+    head = (f"📦 <b>Склад після рейсу</b>" + (f" · {h(run.get('title', ''))}" if run.get("title") else "")
+            + f"\nне поїхало: <b>{len(rows)}</b> · місто не вказано: <b>{len(blank)}</b>")
     out = []
     if rows:
-        out.append(f"📦 <b>Стоїть на складі, не поїхала: {len(rows)}</b>\n" + block(rows))
+        out.append((f"📦 Не поїхала · {len(rows)}", f"📦 <b>Стоїть на складі, не поїхала: {len(rows)}</b>\n" + block(rows)))
     if blank:
-        out.append(f"❓ <b>Місто клієнта не вказано в 1С: {len(blank)}</b>\nУ рейс такі не потрапляють — перевір, чи їх не треба було везти.\n"
-                   + block([(x["no"], x["name"], x["manager"], "") for x in blank]))
-    return "\n\n".join(out)
+        out.append((f"❓ Без міста · {len(blank)}",
+                    f"❓ <b>Місто клієнта не вказано в 1С: {len(blank)}</b>\nУ рейс такі не потрапляють — перевір, чи їх не треба було везти.\n"
+                    + block([(x["no"], x["name"], x["manager"], "") for x in blank])))
+    return (head, out) if parts else "\n\n".join([head] + [body for _, body in out])
+
 
 
 # ---------- перевірка на історії (запускається на сервері руками) ----------

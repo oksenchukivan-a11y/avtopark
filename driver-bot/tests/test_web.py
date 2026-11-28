@@ -1113,3 +1113,63 @@ def test_pieces_counted_from_delivered_invoices():
         finally:
             daily.onec.by_keys, daily.onec.URL = old
     asyncio.run(go())
+
+
+def test_owner_dictates_a_fix_from_any_screen():
+    """Власник 28.11: «нажав на кружочок — і ти одразу». Правка з екрана лягає в таблицю; водіям кнопки немає."""
+    async def go():
+        async with Drivers() as app:
+            j = (await app.call("state"))[1]
+            assert j["cfg"]["admin"] is True and (await app.call("state", who=333))[1]["cfg"]["admin"] is False
+            assert not (await app.call("note", who=333, text="хочу зміну", screen="меню"))[1]["ok"]      # водій — ні
+            assert not (await app.call("note", text=" ", screen="меню"))[1]["ok"]
+            os.environ["REYS_NOTES_TABLE"] = "owner_fixes"
+            try:
+                j = (await app.call("note", text="  кнопку «Здати касу»   зробити більшою ", screen="список точок · Суми · місто"))[1]
+                assert j["ok"] and j["msg"] == "Записав"
+                with store.db() as c:
+                    rows = [tuple(r) for r in c.execute("SELECT kind, screen, text, file, done FROM owner_fixes")]
+                assert rows == [("app", "список точок · Суми · місто", "кнопку «Здати касу» зробити більшою", "", 0)]
+                os.environ["REYS_NOTES_TABLE"] = "x; DROP TABLE reys_runs"                      # дивна назва — беремо свою
+                assert (await app.call("note", text="ще одна", screen=""))[1]["ok"]
+                with store.db() as c:
+                    assert c.execute("SELECT COUNT(*) n FROM reys_notes").fetchone()["n"] == 1
+                    assert c.execute("SELECT COUNT(*) n FROM reys_runs").fetchone()["n"] >= 0
+            finally:
+                os.environ.pop("REYS_NOTES_TABLE", None)
+    asyncio.run(go())
+
+
+def test_bot_messages_are_short_and_unfold_by_button():
+    """Власник 28.11: «забагато тексту — дай згорнуте, розгорну сам». Підсумок — три рядки, подробиці під кнопками."""
+    from aiogram.types import CallbackQuery, Chat, Message, Update, User
+    from aiogram.methods import EditMessageText
+    import datetime as dt
+
+    async def go():
+        async with Drivers() as app:
+            store.set_name(333, "Водій Перший")
+            await app.call("assign", id="1c:" + SHEET, to=333)
+            await app.call("start", who=333, id="1c:" + SHEET)
+            await mark_all(app, 333)
+            before = len(app.tg.session.sent)
+            assert (await app.call("close", who=333))[1]["ok"]
+            total = next(m for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and "здано" in m.text)
+            assert total.text.count("\n") == 2 and "Оплатили" not in total.text.split("\n", 2)[0]        # три рядки
+            btns = [b for row in total.reply_markup.inline_keyboard for b in row]
+            assert btns and btns[0].text.startswith("🟢 Оплатили · ") and btns[0].callback_data.startswith("r:fd:")
+
+            async def tap(data, who):
+                msg = Message(message_id=1, date=dt.datetime.now(), chat=Chat(id=who, type="private"),
+                              from_user=User(id=42, is_bot=True, first_name="bot"), text="x")
+                cb = CallbackQuery(id="1", from_user=app.tg.user(who), chat_instance="x", message=msg, data=data)
+                n = len(app.tg.session.sent)
+                await app.tg.dp.feed_update(app.tg.bot, Update(update_id=99, callback_query=cb))
+                return [m for m in app.tg.session.sent[n:] if isinstance(m, EditMessageText)]
+            opened = await tap(btns[0].callback_data, ME)
+            assert len(opened) == 1 and "🟢 <b>Оплатили</b>" in opened[0].text and "Салон А" in opened[0].text
+            assert opened[0].reply_markup.inline_keyboard[0][0].text.startswith("▲ ")
+            closed = await tap(btns[0].callback_data, ME)                                                   # ще раз — згорнулось
+            assert len(closed) == 1 and closed[0].text == total.text
+            assert await tap(btns[0].callback_data, 444) == []                                               # чуже не розгорнути
+    asyncio.run(go())

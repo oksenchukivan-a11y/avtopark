@@ -308,14 +308,10 @@ def screen_close(run):
     return text, [[(f"Здаю касу — {e.money(t['hand'])}", "r:hd")], [("← До списку", "r:l")]]
 
 
-def report(run, driver=""):
-    """Підсумок рейсу для касира: розклад по накладних. Лишається в чаті після здачі."""
+def report_parts(run, driver=""):
+    """Підсумок рейсу для касира: (шапка у три рядки, [(підпис кнопки, розділ)]). Розклад по накладних — під кнопками."""
     t = e.totals(run)
     title = h(run.get("title") or f"Рейс {dm(run['day'])}")
-    out = [f"🧾 <b>{title}</b>" + (f" · {h(driver)}" if driver else ""),
-           f"💰 <b>{e.money(t['hand'])}</b> здано"]
-    if t["spent"]:
-        out.append(q(f"Готівка {e.money(t['cash'])}", *[f"− {h(x['kind'])} {e.money(x['sum'])}" for x in run["expenses"]]))
     paid, rest = [], []
     for s in run["stops"]:
         st = s["status"]
@@ -328,9 +324,21 @@ def report(run, driver=""):
             rest.append(f"<b>{h(s['name'])}</b> · {h(st['text'])}")
         for p in s["probs"]:
             rest.append(f"⚠️ {h(s['name'])}, № {h(p['inv'])}: {e.PROBLEMS[p['kind']]} — {h(p['item'])}{e.qty_txt(p)}")
+    head = "\n".join([
+        f"🧾 <b>{title}</b>" + (f" · {h(driver)}" if driver else ""),
+        f"💰 <b>{e.money(t['hand'])}</b> здано" + (f" · готівка {e.money(t['cash'])} − витрати {e.money(t['spent'])}" if t["spent"] else ""),
+        f"Точок у рейсі: {t['stops']} · оплатили: {len(paid)} · без грошей і зауваження: {len(rest)}"])
+    out = []
     if paid:
-        out.append("🟢 <b>Оплатили</b>\n" + q(*paid))
+        out.append((f"🟢 Оплатили · {len(paid)}", "🟢 <b>Оплатили</b>\n" + q(*paid)))
     if rest:
-        out.append("🟡 <b>Без грошей і зауваження</b>\n" + q(*rest))
-    out.append(f"Точок у рейсі: {t['stops']}")
-    return "\n".join(out)
+        out.append((f"🟡 Без грошей · {len(rest)}", "🟡 <b>Без грошей і зауваження</b>\n" + q(*rest)))
+    if t["spent"]:
+        out.append(("💸 Витрати", "💸 <b>Витрати з каси</b>\n" + q(*[f"− {h(x['kind'])} {e.money(x['sum'])}" for x in run["expenses"]])))
+    return head, out
+
+
+def report(run, driver=""):
+    """Те саме одним текстом — для запасного режиму «кнопками в чаті»."""
+    head, parts = report_parts(run, driver)
+    return "\n\n".join([head] + [body for _, body in parts])

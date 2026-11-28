@@ -43,8 +43,8 @@ SECTIONS = [("paid", "✅", "Забрав гроші"), ("part", "🟡", "Час
             ("back", "↩️", "Товар не залишив"), ("free", "⚪", "Без оплати (за домовленістю)")]
 
 
-def build(run, title="", drivers=""):
-    """{менеджер: html} — по одному повідомленню на менеджера."""
+def build_parts(run, title="", drivers=""):
+    """{менеджер: (шапка у два-три рядки, [(підпис кнопки, розділ)])} — подробиці розгортаються кнопками."""
     by, nophone = {}, {}
     loaded = any(st.get("phones") for st in run["stops"])           # телефони взагалі читались із 1С
     for st in run["stops"]:
@@ -73,17 +73,25 @@ def build(run, title="", drivers=""):
         v = view.mgr_view(m, people)
         got = round(sum(r[2] for r in rows), 2)
         left = round(sum(r[3] - r[2] for r in rows if r[0] in ("part", "none", "back")), 2)
-        lines = [f"🚚 <b>Рейс · {h(day)}</b>" + (f" · {h(title)}" if title else ""),
-                 (f"водій: {h(drivers)}" if drivers else None), "",
-                 f"{h(v['label'])} · твої клієнти: <b>{len(rows)}</b>",
-                 f"💰 Забрано <b>{e.money(got)}</b>" + (f"\n🔴 Не забрано <b>{e.money(left)}</b>" if left > 0.005 else "")]
-        groups = {k: [r[1] for r in rows if r[0] == k] for k, _, _ in SECTIONS}
+        head = "\n".join([
+            f"🚚 <b>Рейс · {h(day)}</b>" + (f" · {h(title)}" if title else "") + (f" · водій: {h(drivers)}" if drivers else ""),
+            f"{h(v['label'])} · твої клієнти: <b>{len(rows)}</b>",
+            f"💰 Забрано <b>{e.money(got)}</b>" + (f" · 🔴 Не забрано <b>{e.money(left)}</b>" if left > 0.005 else "")])
+        parts = []
         for k, ico, cap in SECTIONS:
-            if groups[k]:
-                lines += ["", f"{ico} <b>{cap} — {len(groups[k])}</b>",
-                          "<blockquote>" + "\n\n".join(groups[k]) + "</blockquote>"]
+            items = [r[1] for r in rows if r[0] == k]
+            if items:
+                parts.append((f"{ico} {cap.split(' (')[0]} · {len(items)}",
+                              f"{ico} <b>{cap} — {len(items)}</b>\n<blockquote>" + "\n\n".join(items) + "</blockquote>"))
         if nophone.get(m):
-            lines += ["", f"📵 <b>Нема телефону клієнта — внеси в 1С: {len(nophone[m])}</b>",
-                      "<blockquote>" + "\n".join(h(n) for n in nophone[m]) + "</blockquote>"]
-        out[m] = "\n".join(x for x in lines if x is not None)
+            parts.append((f"📵 Нема телефону · {len(nophone[m])}",
+                          f"📵 <b>Нема телефону клієнта — внеси в 1С: {len(nophone[m])}</b>\n<blockquote>"
+                          + "\n".join(h(n) for n in nophone[m]) + "</blockquote>"))
+        out[m] = (head, parts)
     return out
+
+
+def build(run, title="", drivers=""):
+    """{менеджер: html} — те саме одним текстом (для перевірок і місць без кнопок)."""
+    return {m: "\n\n".join([head] + [body for _, body in parts])
+            for m, (head, parts) in build_parts(run, title, drivers).items()}

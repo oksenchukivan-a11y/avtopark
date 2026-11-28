@@ -13,7 +13,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
-from . import build, daily, engine, onec, store, tail, ui
+from . import build, daily, engine, fold, onec, store, tail, ui
 
 log = logging.getLogger("reys")
 TZ = ZoneInfo("Europe/Kyiv")
@@ -141,12 +141,15 @@ def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, p
     wh_report.init()
     daily.init()
     tail.init()
+    fold.init()
     daily.VEHICLES = {str(k): str(v) for k, v in (vehicles or {}).items()}
     daily.KM_FOR, daily.TO_REPORTS, daily.ON_PHOTO, daily.PARCELS = km_for, to_reports, on_damage_photo, expected_parcels
     for tg_id, name in (people or {}).items():
         store.set_name(tg_id, name)
     router.message.filter(F.from_user.id.in_(TESTERS))
     router.callback_query.filter(F.from_user.id.in_(TESTERS))
+    fold.router._parent_router = None                 # той самий роутер можна підключити заново (перевірки, перезапуск)
+    dp.include_router(fold.router)
     dp.include_router(router)
     dp.startup.register(web.start)
     dp.shutdown.register(web.stop)

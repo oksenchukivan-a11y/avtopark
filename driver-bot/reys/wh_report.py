@@ -64,9 +64,10 @@ def _month(day: str):
                             WHERE test=0 AND substr(day,1,7)=? GROUP BY picker, kind""", (day[:7],)).fetchall()
 
 
-async def collect(run, title="", driver="", trial=False):
+async def collect(run, title="", driver="", trial=False, parts=False):
     """Записує помилки складу рейсу і повертає html для власника (None — помилок нема).
-    trial — пробний рейс власника по справжній путівці: у місячний підсумок комірників він не йде."""
+    trial — пробний рейс власника по справжній путівці: у місячний підсумок комірників він не йде.
+    parts=True — повертає (шапка, [(підпис кнопки, розділ)]) для короткого повідомлення з розгортками."""
     found = _found(run)
     if not found:
         return None
@@ -100,23 +101,26 @@ async def collect(run, title="", driver="", trial=False):
     for r in rows:
         by.setdefault(r[6], []).append(r)
     n_all = sum(r[5] or 1 for r in rows)
-    lines = ["📦 <b>Склад · помилки збору</b>", f"рейс {h(dtxt)}" + (f" · {h(title)}" if title else "")
-             + (f" · {h(driver)}" if driver else ""), "", f"Позицій: <b>{n_all:g}</b>"]
+    head = (f"📦 <b>Склад · помилки збору</b> · рейс {h(dtxt)}" + (f" · {h(title)}" if title else "")
+            + (f" · {h(driver)}" if driver else "") + f"\nПозицій: <b>{n_all:g}</b> · комірників: {len(by)}"
+            + ("\n<i>пробний рейс — у місячний підсумок не йде</i>" if test else ""))
+    out = []
     for picker, rs in sorted(by.items(), key=lambda x: -len(x[1])):
-        lines += ["", f"👤 <b>{h(picker)}</b> — {sum(r[5] or 1 for r in rs):g} шт"]
-        lines.append("<blockquote>" + "\n\n".join(
-            f"{ICON[r[3]]} {h(e.PROBLEMS[r[3]])}: <b>{h(r[4])}</b>" + (f" × {r[5]:g}" if r[5] else "")
-            + f"\n{h(r[2])} · № {h(r[1])}" for r in rs[:SHOW])
-            + (f"\n\n… і ще {len(rs) - SHOW}" if len(rs) > SHOW else "") + "</blockquote>")
-    if dd:
+        n = sum(r[5] or 1 for r in rs)
+        out.append((f"👤 {picker.split()[0] if picker != NOBODY else 'не вказаний'} · {n:g}",
+                    f"👤 <b>{h(picker)}</b> — {n:g} шт\n<blockquote>" + "\n\n".join(
+                        f"{ICON[r[3]]} {h(e.PROBLEMS[r[3]])}: <b>{h(r[4])}</b>" + (f" × {r[5]:g}" if r[5] else "")
+                        + f"\n{h(r[2])} · № {h(r[1])}" for r in rs[:SHOW])
+                    + (f"\n\n… і ще {len(rs) - SHOW}" if len(rs) > SHOW else "") + "</blockquote>"))
+    if dd and not test:
         tot = {}
         for m in _month(day):
             tot.setdefault(m["picker"], {})[m["kind"]] = m["n"]
         if tot:
-            lines += ["", f"🗓 <b>За {MONTHS[dd.month]}</b>"]
+            lines = [f"🗓 <b>За {MONTHS[dd.month]}</b>"]
             for picker, ks in sorted(tot.items(), key=lambda x: -sum(x[1].values())):
-                parts = " · ".join(f"{e.PROBLEMS[k]} {ks[k]:g}" for k in KINDS if ks.get(k))
-                lines.append(f"{h(picker)} — <b>{sum(ks.values()):g}</b>\n<i>{parts}</i>")
-    if test:
-        lines += ["", "<i>пробний рейс — у місячний підсумок не йде</i>"]
-    return "\n".join(lines)
+                kinds = " · ".join(f"{e.PROBLEMS[k]} {ks[k]:g}" for k in KINDS if ks.get(k))
+                lines.append(f"{h(picker)} — <b>{sum(ks.values()):g}</b>\n<i>{kinds}</i>")
+            out.append((f"🗓 За {MONTHS[dd.month]}", "\n".join(lines)))
+    return (head, out) if parts else "\n\n".join([head] + [body for _, body in out])
+

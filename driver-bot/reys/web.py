@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from . import build, daily, engine, onec, store, tail, ui, view
+from . import build, daily, engine, fold, onec, store, tail, ui, view
 from . import handlers as hd
 
 log = logging.getLogger("reys.web")
@@ -461,6 +461,32 @@ async def a_parcels(uid, a):
     return {"parcels": await daily.expected(run.get("day", ""))}
 
 
+NOTES_TABLE = "reys_notes"          # на сервері це спільна таблиця правок власника: назву задає REYS_NOTES_TABLE
+
+
+def notes_table() -> str:
+    name = os.environ.get("REYS_NOTES_TABLE", NOTES_TABLE)
+    return name if re.fullmatch(r"[a-z_][a-z0-9_]{2,40}", name) else NOTES_TABLE
+
+
+async def a_note(uid, a):
+    """Правка власника просто з екрана (рішення 28.11: «нажав на кружочок — і ти одразу»): текст і назва екрана
+    лягають у таблицю правок, звідки їх забирає той, хто веде бота. Тільки власник; водії кнопки не бачать."""
+    if uid != hd.ADMIN:
+        raise Bad("Це тільки для власника")
+    text = " ".join(str(a.get("text") or "").split())[:2000]
+    if len(text) < 2:
+        raise Bad("Напиши або надиктуй, що змінити")
+    screen = " ".join(str(a.get("screen") or "").split())[:120]
+    t = notes_table()
+    with store.db() as c:
+        c.execute(f"CREATE TABLE IF NOT EXISTS {t}(id INTEGER PRIMARY KEY, ts TEXT, kind TEXT, screen TEXT, "
+                  f"text TEXT, file TEXT, done INTEGER DEFAULT 0)")
+        c.execute(f"INSERT INTO {t}(ts, kind, screen, text, file, done) VALUES(?,?,?,?,?,0)",
+                  (store.now(), "app", screen, text, ""))
+    return {"msg": "Записав"}
+
+
 async def a_close(uid, a, who=""):
     run_id, run = _run(uid)
     if engine.open_stops(run):
@@ -494,13 +520,13 @@ async def mgr_preview(bot, uid, run, who):
     """Звіт кожному менеджеру по його клієнтах. Менеджерам не шлемо, доки власник не скаже «запускай»."""
     try:
         from . import mgr_report
-        reps = mgr_report.build(run, view.run_view(run).get("title", ""), who)
+        reps = mgr_report.build_parts(run, view.run_view(run).get("title", ""), who)
         if not reps or not hd.ADMIN:
             return
         hd.sent(await bot.send_message(hd.ADMIN, f"👁 <b>Приклад: так після рейсу отримають менеджери</b> · {len(reps)}",
                                        parse_mode="HTML"))
-        for text in reps.values():
-            hd.sent(await bot.send_message(hd.ADMIN, text, parse_mode="HTML"))
+        for head, parts in reps.values():
+            hd.sent(await fold.send(bot, hd.ADMIN, head, parts))
     except Exception as ex:
         log.warning("reys: звіт менеджерам не зібрано: %s", ex)
 
@@ -544,9 +570,9 @@ async def after_close(uid, run, who):
         await mgr_preview(bot, uid, run, name)
         try:                                          # 27.11: помилки збору — по комірниках (поки приклад власникові)
             from . import wh_report
-            wh = await wh_report.collect(run, view.run_view(run).get("title", ""), name, trial=uid in hd.trial_ids())
+            wh = await wh_report.collect(run, view.run_view(run).get("title", ""), name, trial=uid in hd.trial_ids(), parts=True)
             if wh and hd.ADMIN:
-                hd.sent(await bot.send_message(hd.ADMIN, wh, parse_mode="HTML"))
+                hd.sent(await fold.send(bot, hd.ADMIN, *wh))
         except Exception as ex:
             log.warning("reys: звіт складу не зібрано: %s", ex)
     if run.get("demo"):                              # навчальний рейс нікому не звітує
@@ -554,9 +580,9 @@ async def after_close(uid, run, who):
     if tail.enabled() and run.get("tailable") and hd.ADMIN and uid not in hd.trial_ids():
         async def left():                            # що з міських накладних дня лишилось на складі — уже без водія
             try:
-                text = await tail.left_behind(run, ignore=hd.trial_ids())
-                if text:
-                    hd.sent(await bot.send_message(hd.ADMIN, text, parse_mode="HTML"))
+                got = await tail.left_behind(run, ignore=hd.trial_ids(), parts=True)
+                if got:
+                    hd.sent(await fold.send(bot, hd.ADMIN, *got))
             except Exception as e:
                 log.warning("reys: звірка складу не надіслана: %s", e)
         task = asyncio.get_running_loop().create_task(left())
@@ -566,7 +592,7 @@ async def after_close(uid, run, who):
     to = hd.ids_from_env("REYS_CASHIER") or ({hd.ADMIN} if hd.ADMIN else set())
     for cid in to - {uid}:
         try:
-            await bot.send_message(cid, ui.report(run, name), parse_mode="HTML")
+            await fold.send(bot, cid, *ui.report_parts(run, name))
         except Exception as e:
             log.warning("reys: підсумок рейсу %s не надіслано: %s", cid, e)
 
@@ -576,7 +602,7 @@ ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assig
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
            "fix": a_fix, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
-           "post": a_post, "parcels": a_parcels}
+           "post": a_post, "parcels": a_parcels, "note": a_note}
 
 
 # ---------- веб ----------
@@ -628,7 +654,7 @@ async def api(request: web.Request):
     if "run" not in out:
         run_id, run = store.open_run(uid)
         out["run"] = view.run_view(run) if run else None
-    out["cfg"] = {"call": os.environ.get("REYS_CALL", "link"), "daily": daily.enabled(),
+    out["cfg"] = {"call": os.environ.get("REYS_CALL", "link"), "daily": daily.enabled(), "admin": uid == hd.ADMIN,
                   "vehicles": daily.vehicles_view() if daily.enabled() else []}
     return _json(out)
 

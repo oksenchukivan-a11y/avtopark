@@ -93,6 +93,12 @@ input.sum:focus{outline:none;border-color:var(--accent)}
 .chip{padding:12px 16px;border-radius:999px;border:2px solid var(--line);background:var(--surface);font:inherit;font-weight:700;color:var(--ink)}
 .chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .chip.dim{opacity:.45}
+.mic{position:fixed;right:max(14px, env(safe-area-inset-right, 0px));bottom:calc(104px + env(safe-area-inset-bottom, 0px));width:58px;height:58px;border-radius:50%;
+  border:2px solid var(--line);background:var(--surface);color:var(--ink);font-size:26px;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:30}
+.notebox{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:2px solid var(--line);border-radius:18px 18px 0 0;
+  padding:12px max(14px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));box-shadow:0 -6px 22px rgba(0,0,0,.2)}
+.notebox textarea{width:100%;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:500 17px system-ui;padding:10px}
+.notebox .two{margin-top:8px}
 .np{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.24em}
 .tailchip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--bank-soft);color:var(--bank);font-weight:700;font-size:13px}
 textarea.note{width:100%;margin-top:10px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:500 17px system-ui;padding:12px}
@@ -112,6 +118,12 @@ textarea.note{width:100%;margin-top:10px;border-radius:14px;border:2px solid var
 <div id="dock" class="dock" hidden></div>
 <div id="sheet"></div>
 <div id="toast" class="toast"></div>
+<button id="mic" class="mic" data-a="note" aria-label="Надиктувати правку" hidden>🎤</button>
+<div id="note" class="notebox" hidden>
+  <div class="small muted" id="notewhere"></div>
+  <textarea id="notetext" rows="3" placeholder="Що змінити на цьому екрані? Натисни мікрофон на клавіатурі й надиктуй."></textarea>
+  <div class="two"><button class="btn back" data-a="noteclose"><span>Згорнути</span></button><button class="btn go" data-a="notesend"><span>Надіслати</span></button></div>
+</div>
 <script>
 "use strict";
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -141,7 +153,7 @@ async function api(act, args){
   try {
     const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act, args:args || {}})});
     const j = await r.json();
-    if (j.cfg) S.cfg = j.cfg;
+    if (j.cfg) { S.cfg = j.cfg; $("mic").hidden = !j.cfg.admin || !$("note").hidden; }
     if ("run" in j) S.run = j.run;
     if (j.menu) S.menu = j.menu;
     if (j.shut) { S.shut = j.msg; S.run = null; S.scr = "shut"; render(); return null; }
@@ -151,6 +163,11 @@ async function api(act, args){
   finally { busy = false; document.body.classList.remove("busy"); }
 }
 const stop = () => S.run && S.run.stops[S.i];
+const SCREENS = {menu:"меню путівок", list:"список точок", card:"картка точки", pick:"вибір накладних", reasons:"не забрав — чому", block:"боржник",
+  problem:"проблема з товаром", items:"список товару", qty:"кількість", expense:"витрата", close:"здача каси", done:"касу здано", veh:"вибір авто",
+  day:"звіт за день", post:"пошта", shut:"бот зачинено"};
+function whereNow(){ const st = ["card", "pick", "reasons", "block", "problem", "items", "qty"].includes(S.scr) ? stop() : null;
+  return (SCREENS[S.scr] || S.scr) + (st ? " · " + st.name : "") + (S.run ? " · " + S.run.title : ""); }
 
 /* ---------- дзвінок ---------- */
 function viaBrowser(){         // в айфонному Telegram посилання tel: не набирає — дзвонимо через сторінку в браузері
@@ -525,6 +542,15 @@ const A = {
   dayok: d => { S.day.ok = d.v === "1"; render(true); },
   daycar: d => { S.day.car = d.c; render(true); },
   exit: () => { tg && tg.close ? tg.close() : go("menu"); },
+  // правка власника просто з екрана: кружечок → поле (фокус одразу, щоб на клавіатурі був мікрофон) → «Надіслати»
+  note: () => { $("notewhere").textContent = "Правка до екрана: " + whereNow(); $("note").hidden = false; $("mic").hidden = true; $("notetext").focus(); },
+  noteclose: () => { $("note").hidden = true; $("mic").hidden = !S.cfg.admin; },
+  notesend: async () => {
+    const text = $("notetext").value.trim();
+    if (text.length < 2) return toast("Напиши або надиктуй, що змінити");
+    const j = await api("note", {text, screen: whereNow()});
+    if (j) { $("notetext").value = ""; $("note").hidden = true; $("mic").hidden = !S.cfg.admin; toast("Записав"); buzz("success"); }
+  },
 };
 document.addEventListener("click", ev => {
   const el = ev.target.closest("[data-a]");
