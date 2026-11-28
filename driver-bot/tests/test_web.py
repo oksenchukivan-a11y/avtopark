@@ -1148,45 +1148,51 @@ def test_pieces_counted_from_delivered_invoices():
     asyncio.run(go())
 
 
-def test_rating_card_after_cash_and_in_menu():
-    """Власник 29.11: «здав — і в кінці: дивись, твій рейтинг». Водій бачить своє й найкраще число без чужих імен,
-    власник — усіх. Немає таблиці або рядка — рейтингу просто немає."""
+def test_rating_is_a_separate_screen_shared_by_all():
+    """Власник 29.11: рейтинг — окрема кнопка, не частина маршруту; один спільний період для всіх і місяць поруч;
+    імена й числа бачать усі з «Рейсу». Немає таблиці або вона не тієї форми — рейтингу просто немає."""
     from datetime import date
     from reys import rating
     async def go():
         async with Drivers() as app:
-            assert (await app.call("menu", who=333))[1]["menu"]["rating"] is None                    # таблиці ще немає
+            assert (await app.call("menu", who=333))[1]["menu"]["rating"] is False                   # таблиці ще немає
+            assert (await app.call("rating", who=333))[1]["rating"] is None
             cur, prev = rating._two_months(date.today())
             with store.db() as c:
                 c.execute("CREATE TABLE drive_rating(month TEXT, tg_id INTEGER, name TEXT, days INTEGER, ppd REAL, vmax REAL, vavg REAL, "
                           "idle REAL, l100 REAL, fkm REAL, over110 INTEGER, place_fuel INTEGER, n INTEGER, updated TEXT)")
                 c.executemany("INSERT INTO drive_rating VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
-                    (prev, 333, "Перший", 18, 17.5, 104, 41, 12, 9.8, 2100, 0, 1, 3, "x"),
-                    (prev, 444, "Другий", 15, 21.0, 131, 44, 24, 12.4, 1800, 3, 3, 3, "x"),
-                    (prev, 555, "Третій", 9, 14.0, 112, 40, 30, None, 300, 1, None, 3, "x"),
-                    (cur, 444, "Другий", 2, 19.0, 99, 40, 20, 11.0, 200, 0, 1, 1, "x")])
-            r = (await app.call("menu", who=333))[1]["menu"]["rating"]                               # у поточному місяці рядка немає — минулий
-            assert r["month"] == rating.MONTHS[int(prev[5:]) - 1] and r["all"] is None
-            assert (r["me"]["place_fuel"], r["me"]["n"], r["me"]["l100"], r["me"]["fuel_tone"], r["me"]["speed_tone"]) == (1, 3, 9.8, "grn", "grn")
-            assert r["best"] == {"l100": 9.8, "idle": 12, "ppd": 21.0} and "name" not in r["me"] and "Другий" not in json.dumps(r, ensure_ascii=False)
-            r = (await app.call("menu", who=444))[1]["menu"]["rating"]                               # є рядок цього місяця
-            assert r["month"] == rating.MONTHS[int(cur[5:]) - 1] and r["me"]["l100"] == 11.0 and r["all"] is None
-            r = (await app.call("menu"))[1]["menu"]["rating"]                                        # власник: усі водії, сам у рейтингу не їздить
-            assert r["me"] is None and [x["name"] for x in r["all"]] == ["Другий"]
-            with store.db() as c:
-                c.execute("DELETE FROM drive_rating WHERE month=?", (cur,))
-            r = (await app.call("menu"))[1]["menu"]["rating"]
-            assert [(x["name"], x["fuel_tone"], x["speed_tone"]) for x in r["all"]] == [("Перший", "grn", "grn"), ("Другий", "red", "red"), ("Третій", "gry", "org")]
-            assert (await app.call("menu", who=666))[1].get("ok") is False or True                   # чужий сюди не дістається зовсім
-            # після здачі каси рейтинг приходить разом із «Касу здано»
-            await app.call("start", id="demo"); await mark_all(app, ME)
+                    ("period", 333, "Перший", 30, 17.5, 104, 41, 12, 9.8, 4100, 0, 1, 3, "x"),
+                    ("period", 444, "Другий", 28, 21.0, 131, 44, 24, 12.4, 3800, 3, 3, 3, "x"),
+                    ("period", 555, "Третій", 9, 14.0, 112, 40, 30, None, 300, 1, None, 3, "x"),
+                    (prev, 333, "Перший", 18, 16.0, 101, 41, 11, 9.9, 2100, 0, 1, 2, "x"),
+                    (prev, 444, "Другий", 15, 20.0, 120, 44, 22, 12.0, 1800, 2, 2, 2, "x")])
+            os.environ["REYS_RATING_LABEL"] = "з 12.10"
+            try:
+                assert (await app.call("menu", who=333))[1]["menu"]["rating"] is True
+                r = (await app.call("rating", who=333))[1]["rating"]
+                assert [p["label"] for p in r["periods"]] == ["з 12.10", rating.MONTHS[int(prev[5:]) - 1]]   # цього місяця ще немає — минулий
+                rows = r["periods"][0]["rows"]
+                assert [(x["name"], x["me"], x["l100"], x["vmax"], x["over110"]) for x in rows] == \
+                    [("Другий", False, 12.4, 131, 3), ("Перший", True, 9.8, 104, 0), ("Третій", False, None, 112, 1)]
+                assert "tg_id" not in rows[0] and "fkm" not in rows[0]                                # зайвого не віддаємо
+                r = (await app.call("rating"))[1]["rating"]                                           # власник бачить те саме, «ти» в нього немає
+                assert not any(x["me"] for x in r["periods"][0]["rows"]) and len(r["periods"][1]["rows"]) == 2
+                with store.db() as c:
+                    c.execute("INSERT INTO drive_rating VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (cur, 444, "Другий", 2, 19.0, 99, 40, 20, 11.0, 200, 0, 1, 1, "x"))
+                r = (await app.call("rating", who=444))[1]["rating"]                                  # з'явився цей місяць — минулий не показуємо
+                assert [p["label"] for p in r["periods"]] == ["з 12.10", rating.MONTHS[int(cur[5:]) - 1]] and r["periods"][1]["rows"][0]["me"]
+            finally:
+                os.environ.pop("REYS_RATING_LABEL", None)
+            assert (await app.call("rating", who=333))[1]["rating"]["periods"][0]["label"] == "за період"
+            await app.call("start", id="demo"); await mark_all(app, ME)                               # на «Касу здано» рейтингу немає
             j = (await app.call("close"))[1]
-            assert j["ok"] and len(j["done"]["rating"]["all"]) == 3 and j["done"]["run"] is None
-            with store.db() as c:                                                                    # зіпсована таблиця рейтинг ховає, а не ламає меню
+            assert j["ok"] and "rating" not in j["done"]
+            with store.db() as c:                                                                     # зіпсована таблиця рейтинг ховає, а не ламає меню
                 c.execute("DROP TABLE drive_rating"); c.execute("CREATE TABLE drive_rating(month TEXT, x TEXT)")
-                c.execute("INSERT INTO drive_rating VALUES(?, 'y')", (prev,))
+                c.execute("INSERT INTO drive_rating VALUES('period', 'y')")
             j = (await app.call("menu", who=333))[1]
-            assert j["ok"] and j["menu"]["rating"] is None
+            assert j["ok"] and j["menu"]["rating"] is False and (await app.call("rating", who=333))[1]["rating"] is None
     asyncio.run(go())
 
 

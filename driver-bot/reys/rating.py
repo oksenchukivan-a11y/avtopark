@@ -1,14 +1,16 @@
-"""Рейтинг водія за місяць (власник 29.11: «здав касу — і в кінці: дивись, твій рейтинг»).
+"""Рейтинг водіїв (власник 29.11): окрема кнопка в «Рейсі», один спільний період для всіх і поточний місяць поруч.
+Імена й числа бачать усі, хто має доступ до «Рейсу», — так вирішив власник («хай дивляться»).
 
-Таблицю drive_rating щоночі наповнює сам бот із даних GPS; модуль її лише читає. Водій бачить свої числа,
-своє місце й найкраще значення — без імен інших. Власник бачить усіх списком. Немає таблиці чи рядка — рейтингу немає."""
+Таблицю drive_rating щоночі наповнює сам бот із даних GPS; модуль її лише читає. Рядки з month='period' — спільний
+період (його підпис задає REYS_RATING_LABEL), рядки 'РРРР-ММ' — місяці. Немає таблиці чи рядків — рейтингу немає."""
+import os
 import sqlite3
 from datetime import date
 
 from . import store
 
 MONTHS = ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"]
-FIELDS = ("days", "ppd", "vmax", "vavg", "idle", "l100", "fkm", "over110", "place_fuel", "n")
+FIELDS = ("days", "ppd", "vmax", "idle", "l100", "over110")
 
 
 def _two_months(today):
@@ -21,35 +23,22 @@ def _num(v):
     return v if isinstance(v, (int, float)) else None
 
 
-def _one(r):
-    d = {k: _num(r[k]) for k in FIELDS}
-    place, n, vmax = d["place_fuel"], d["n"], d["vmax"]
-    d["fuel_tone"] = "gry" if d["l100"] is None or not place else "grn" if place == 1 else "red" if n and n > 1 and place >= n else ""
-    d["speed_tone"] = "" if vmax is None else "red" if vmax >= 130 else "org" if vmax >= 110 else "grn"
-    return d
-
-
-def view(uid, admin=False, today=None):
-    """Що показати цій людині: {"month", "me", "best", "all"} або None. Поточний місяць, а якщо рядка ще немає — минулий."""
-    months = _two_months(today or date.today())
+def view(uid, today=None):
+    """{"periods": [{"label", "rows": [{name, me, days, ppd, vmax, idle, l100, over110}]}]} або None.
+    Спершу спільний період, потім поточний місяць (а якщо його ще немає — минулий)."""
+    cur, prev = _two_months(today or date.today())
     try:
         with store.db() as c:
-            rows = [dict(r) for r in c.execute("SELECT * FROM drive_rating WHERE month IN (?, ?)", months)]
-    except sqlite3.Error:                                          # таблиці ще немає — рейтингу не показуємо
-        return None
-    try:
-        for month in months:
-            got = [r for r in rows if r["month"] == month]
-            mine = next((r for r in got if r["tg_id"] == uid), None)
-            if not (mine or (admin and got)):
+            rows = [dict(r) for r in c.execute("SELECT * FROM drive_rating WHERE month IN ('period', ?, ?)", (cur, prev))]
+        periods = []
+        for key in ("period", cur, prev):
+            got = [r for r in rows if r["month"] == key]
+            if not got or (key == prev and any(r["month"] == cur for r in rows)):
                 continue
-            have = lambda k: [r[k] for r in got if _num(r[k]) is not None]      # noqa: E731
-            best = {"l100": min(have("l100"), default=None), "idle": min(have("idle"), default=None), "ppd": max(have("ppd"), default=None)}
-            out = {"month": MONTHS[int(month[5:7]) - 1], "me": _one(mine) if mine else None, "best": best, "all": None}
-            if admin:                                              # імена — лише власникові
-                got.sort(key=lambda r: (_num(r["place_fuel"]) is None, _num(r["place_fuel"]) or 0, str(r["name"] or "")))
-                out["all"] = [dict(_one(r), name=str(r["name"] or r["tg_id"])[:40]) for r in got]
-            return out
-    except (KeyError, ValueError, TypeError, IndexError):          # таблиця не тієї форми — краще без рейтингу, ніж з помилкою
+            label = (os.environ.get("REYS_RATING_LABEL", "").strip()[:30] or "за період") if key == "period" else MONTHS[int(key[5:7]) - 1]
+            got.sort(key=lambda r: str(r["name"] or ""))
+            periods.append({"label": label, "rows": [dict({k: _num(r[k]) for k in FIELDS}, name=str(r["name"] or "?")[:40],
+                                                         me=r["tg_id"] == uid) for r in got]})
+        return {"periods": periods} if periods else None
+    except (sqlite3.Error, KeyError, ValueError, TypeError, IndexError):   # таблиці немає або вона іншої форми — без рейтингу, але без помилки
         return None
-    return None

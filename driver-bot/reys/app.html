@@ -6,62 +6,212 @@
 <title>Рейс</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-/* === dyzain.css — спільний дизайн-набір (погоджено 28.11, з групою «Рейс · водії»). Тут не правити: міняється цілим блоком === */
-:root{--u-red:#ff3b30;--u-red-t:#d70015;--u-red-bg:#fff1f2;--u-org:#ff9500;--u-org-t:#c93400;--u-org-bg:#fff4ec;--u-blu:#0a84ff;--u-blu-t:#0a63d6;--u-blu-bg:#eef5ff;--u-grn:#34c759;--u-grn-t:#1a7f37;--u-grn-bg:#eefaf1;--u-grn-c:#28a745;--u-gry:#8e8e93;--u-gry-t:#6e6e73;--u-gry-bg:#f2f2f7;--u-yel:#ffcc00;--u-p1:#007aff;--u-p2:#5856d6;--u-p3:#af52de;--u-p4:#ff2d55;--u-p5:#32ade6;--u-p6:#00c7be;--u-p7:#a2845e;--u-bg:#f2f2f7;--u-card:#ffffff;--u-ink:#1c1c1e;--u-ink2:#3a3a3c;--u-mut:#6e6e73;--u-dim:#aeaeb2;--u-line:#e5e5ea;--u-fill:#f2f2f7;--u-fill2:#e5e5ea;--u-f:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;--u-r-card:18px;--u-r-tile:12px;--u-r-btn:14px;--u-r-chip:8px;--u-s1:8px;--u-s2:12px;--u-s3:16px;--u-s4:24px}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--u-bg:#000;--u-card:#1c1c1e;--u-ink:#f5f5f7;--u-ink2:#d1d1d6;--u-mut:#98989f;--u-dim:#636366;--u-line:#2c2c2e;--u-fill:#2c2c2e;--u-fill2:#3a3a3c;--u-red-t:#ff6961;--u-red-bg:#3a1416;--u-org-t:#ff9f5a;--u-org-bg:#3a2214;--u-blu-t:#64a8ff;--u-blu-bg:#10243f;--u-grn-t:#5ad17a;--u-grn-bg:#12301b;--u-gry-bg:#2c2c2e;color-scheme:dark}}
-:root[data-theme="dark"]{--u-bg:#000;--u-card:#1c1c1e;--u-ink:#f5f5f7;--u-ink2:#d1d1d6;--u-mut:#98989f;--u-dim:#636366;--u-line:#2c2c2e;--u-fill:#2c2c2e;--u-fill2:#3a3a3c;--u-red-t:#ff6961;--u-red-bg:#3a1416;--u-org-t:#ff9f5a;--u-org-bg:#3a2214;--u-blu-t:#64a8ff;--u-blu-bg:#10243f;--u-grn-t:#5ad17a;--u-grn-bg:#12301b;--u-gry-bg:#2c2c2e;color-scheme:dark}
-.u{font:16px/1.45 var(--u-f);color:var(--u-ink);-webkit-font-smoothing:antialiased}.u *{box-sizing:border-box}
-.u-h1{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:0}.u-h2{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:0}
-.u-big{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}.u-big small{font-size:.55em;font-weight:600;color:var(--u-mut);margin-left:2px}
-.u-txt{font-size:16px}.u-cap{font-size:12px;color:var(--u-mut)}.u-eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--u-mut)}.u-num{font-variant-numeric:tabular-nums}
+/* === dyzain.css — спільний дизайн-набір (версія вітрини від 29.11). Тут не правити: міняється цілим блоком === */
+:root{
+  /* світлофор: заливка / текст / тон фону */
+  --u-red:#ff3b30;  --u-red-t:#d70015; --u-red-bg:#fff1f2;   /* проблема */
+  --u-org:#ff9500;  --u-org-t:#c93400; --u-org-bg:#fff4ec;   /* стоїть / чекає */
+  --u-blu:#0a84ff;  --u-blu-t:#0a63d6; --u-blu-bg:#eef5ff;   /* в роботі */
+  --u-grn:#34c759;  --u-grn-t:#1a7f37; --u-grn-bg:#eefaf1; --u-grn-c:#28a745;   /* добре (c — плашка з білим текстом) */
+  --u-gry:#8e8e93;  --u-gry-t:#6e6e73; --u-gry-bg:#f2f2f7;   /* нема даних */
+  --u-yel:#ffcc00;                                           /* 90–99% у смужках */
+  /* свої кольори (люди, точки, фірми) — однакові всюди */
+  --u-p1:#007aff; --u-p2:#5856d6; --u-p3:#af52de; --u-p4:#ff2d55; --u-p5:#32ade6; --u-p6:#00c7be; --u-p7:#a2845e;
+  /* нейтральні */
+  --u-bg:#f2f2f7; --u-card:#ffffff; --u-ink:#1c1c1e; --u-ink2:#3a3a3c; --u-mut:#6e6e73; --u-dim:#aeaeb2; --u-line:#e5e5ea; --u-fill:#f2f2f7; --u-fill2:#e5e5ea;
+  /* шрифт, радіуси, відступи */
+  --u-f:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
+  --u-r-card:18px; --u-r-tile:12px; --u-r-btn:14px; --u-r-chip:8px;
+  --u-s1:8px; --u-s2:12px; --u-s3:16px; --u-s4:24px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --u-bg:#000; --u-card:#1c1c1e; --u-ink:#f5f5f7; --u-ink2:#d1d1d6; --u-mut:#98989f; --u-dim:#636366; --u-line:#2c2c2e; --u-fill:#2c2c2e; --u-fill2:#3a3a3c;
+  --u-red-t:#ff6961; --u-red-bg:#3a1416; --u-org-t:#ff9f5a; --u-org-bg:#3a2214; --u-blu-t:#64a8ff; --u-blu-bg:#10243f; --u-grn-t:#5ad17a; --u-grn-bg:#12301b; --u-gry-bg:#2c2c2e; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --u-bg:#000; --u-card:#1c1c1e; --u-ink:#f5f5f7; --u-ink2:#d1d1d6; --u-mut:#98989f; --u-dim:#636366; --u-line:#2c2c2e; --u-fill:#2c2c2e; --u-fill2:#3a3a3c;
+  --u-red-t:#ff6961; --u-red-bg:#3a1416; --u-org-t:#ff9f5a; --u-org-bg:#3a2214; --u-blu-t:#64a8ff; --u-blu-bg:#10243f; --u-grn-t:#5ad17a; --u-grn-bg:#12301b; --u-gry-bg:#2c2c2e; color-scheme:dark}
+
+/* ---------- основа ---------- */
+.u{font:16px/1.45 var(--u-f);color:var(--u-ink);-webkit-font-smoothing:antialiased}
+.u *{box-sizing:border-box}
+.u-h1{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:0}
+.u-h2{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:0}
+.u-big{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.u-big small{font-size:.55em;font-weight:600;color:var(--u-mut);margin-left:2px}
+.u-txt{font-size:16px}
+.u-cap{font-size:12px;color:var(--u-mut)}
+.u-eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--u-mut)}
+.u-num{font-variant-numeric:tabular-nums}
 .u-card{background:var(--u-card);border-radius:var(--u-r-card);padding:var(--u-s3);display:flex;flex-direction:column;gap:var(--u-s2)}
 .u-head{display:flex;align-items:center;gap:8px}.u-head .u-ico{font-size:18px}.u-head b{font-size:17px;font-weight:700}.u-head .u-cap{margin-left:auto}
-.u-hero{display:flex;align-items:center;gap:12px}.u-hero .u-side{margin-left:auto;padding-left:12px;border-left:1px solid var(--u-line);display:flex;flex-direction:column}.u-hero .u-side b{font-size:20px;font-weight:800}
+.u-hero{display:flex;align-items:center;gap:12px}.u-hero .u-side{margin-left:auto;padding-left:12px;border-left:1px solid var(--u-line);display:flex;flex-direction:column}
+.u-hero .u-side b{font-size:20px;font-weight:800}
 .u-sep{height:1px;background:var(--u-line);border:0;margin:0}
+
+/* ---------- кнопки (висота 56 — під палець) ---------- */
 .u-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:0 20px;border-radius:var(--u-r-btn);border:0;font:700 17px var(--u-f);cursor:pointer;touch-action:manipulation;text-decoration:none;-webkit-tap-highlight-color:transparent}
-.u-btn.primary{background:var(--u-blu);color:#fff}.u-btn.secondary{background:var(--u-fill2);color:var(--u-ink)}.u-btn.danger{background:var(--u-red);color:#fff}.u-btn.ok{background:var(--u-grn);color:#fff}.u-btn.outline{background:transparent;color:var(--u-blu-t);box-shadow:inset 0 0 0 2px var(--u-blu)}.u-btn.wide{width:100%}
+.u-btn.primary{background:var(--u-blu);color:#fff}
+.u-btn.secondary{background:var(--u-fill2);color:var(--u-ink)}   /* fill2: видно і на фоні екрана, і в картці */
+.u-btn.danger{background:var(--u-red);color:#fff}
+.u-btn.ok{background:var(--u-grn);color:#fff}
+.u-btn.outline{background:transparent;color:var(--u-blu-t);box-shadow:inset 0 0 0 2px var(--u-blu)}
+.u-btn.wide{width:100%}
 .u-btn:focus-visible,.u-mic:focus-visible,.u-opt:focus-visible{outline:3px solid var(--u-blu);outline-offset:2px}
-.u-mic{flex:none;width:56px;min-height:56px;border:0;border-radius:var(--u-r-btn);background:var(--u-blu);color:#fff;font-size:24px;cursor:pointer}.u-mic.rec{background:var(--u-red)}
-.u-chip{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;white-space:nowrap;border-radius:999px;padding:4px 12px;color:#fff}
-.u-chip.red{background:var(--u-red)}.u-chip.org{background:var(--u-org)}.u-chip.blu{background:var(--u-blu)}.u-chip.grn{background:var(--u-grn-c)}.u-chip.gry{background:var(--u-gry)}
-.u-chip.soft.red{background:var(--u-red-bg);color:var(--u-red-t)}.u-chip.soft.org{background:var(--u-org-bg);color:var(--u-org-t)}.u-chip.soft.blu{background:var(--u-blu-bg);color:var(--u-blu-t)}.u-chip.soft.grn{background:var(--u-grn-bg);color:var(--u-grn-t)}.u-chip.soft.gry{background:var(--u-gry-bg);color:var(--u-gry-t)}
+.u-mic{flex:none;width:56px;min-height:56px;border:0;border-radius:var(--u-r-btn);background:var(--u-blu);color:#fff;font-size:24px;cursor:pointer}
+.u-mic.rec{background:var(--u-red)}
+
+/* ---------- плашки (чипи) ---------- */
+.u-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:var(--u-r-chip);font-size:13px;font-weight:700;white-space:nowrap}
+.u-chip{border-radius:999px;padding:4px 12px;color:#fff}   /* макет ChatGPT: суцільні кольорові плашки, білий текст */
+.u-chip.red{background:var(--u-red)} .u-chip.org{background:var(--u-org)} .u-chip.blu{background:var(--u-blu)} .u-chip.grn{background:var(--u-grn-c)} .u-chip.gry{background:var(--u-gry)}
+.u-chip.soft.red{background:var(--u-red-bg);color:var(--u-red-t)} .u-chip.soft.org{background:var(--u-org-bg);color:var(--u-org-t)} .u-chip.soft.blu{background:var(--u-blu-bg);color:var(--u-blu-t)} .u-chip.soft.grn{background:var(--u-grn-bg);color:var(--u-grn-t)} .u-chip.soft.gry{background:var(--u-gry-bg);color:var(--u-gry-t)}
 .u-delta{font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;color:#fff}.u-delta.up{background:var(--u-grn-c)}.u-delta.down{background:var(--u-red)}.u-delta.flat{background:var(--u-gry)}
 .u-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+
+/* ---------- плитки ---------- */
 .u-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
-.u-tile{background:var(--u-fill);border-radius:var(--u-r-tile);padding:8px 12px;display:flex;flex-direction:column;gap:1px;min-width:0}.u-tile .l{font-size:12px;font-weight:600;color:var(--u-mut)}.u-tile .v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}.u-tile .s{font-size:11.5px;color:var(--u-mut)}
-.u-tile.grn{background:var(--u-grn-bg)}.u-tile.grn .l,.u-tile.grn .v{color:var(--u-grn-t)}.u-tile.org{background:var(--u-org-bg)}.u-tile.org .l,.u-tile.org .v{color:var(--u-org-t)}.u-tile.red{background:var(--u-red-bg)}.u-tile.red .l,.u-tile.red .v{color:var(--u-red-t)}.u-tile.blu{background:var(--u-blu-bg)}.u-tile.blu .l,.u-tile.blu .v{color:var(--u-blu-t)}
-.u-pbar{position:relative;height:18px;border-radius:9px;background:var(--u-fill2);overflow:hidden}.u-pbar>i{position:absolute;inset:0 auto 0 0;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font:800 11px var(--u-f);font-style:normal;min-width:34px}
-.u-pbar.grn>i{background:var(--u-grn)}.u-pbar.yel>i{background:var(--u-yel);color:#5c4400}.u-pbar.red>i{background:var(--u-red)}.u-pbar.blu>i{background:var(--u-blu)}
-.u-opt{display:grid;grid-template-columns:24px 1fr auto;align-items:center;column-gap:12px;width:100%;min-height:56px;border:2px solid var(--u-line);background:var(--u-card);color:var(--u-ink);border-radius:var(--u-r-btn);padding:12px 14px;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
-.u-opt::before{content:"";width:22px;height:22px;border-radius:50%;border:2px solid var(--u-dim);grid-row:1/span 2}.u-opt.on::before{border:7px solid var(--u-blu)}.u-opt b{font-size:16px;grid-column:2}.u-opt span{font-size:13px;color:var(--u-mut);grid-column:2}.u-opt.on{border-color:var(--u-blu);background:var(--u-blu-bg)}
+.u-tile{background:var(--u-fill);border-radius:var(--u-r-tile);padding:8px 12px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.u-tile .l{font-size:12px;font-weight:600;color:var(--u-mut)} .u-tile .v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums} .u-tile .s{font-size:11.5px;color:var(--u-mut)}
+.u-tile.grn{background:var(--u-grn-bg)}.u-tile.grn .l,.u-tile.grn .v{color:var(--u-grn-t)}
+.u-tile.org{background:var(--u-org-bg)}.u-tile.org .l,.u-tile.org .v{color:var(--u-org-t)}
+.u-tile.red{background:var(--u-red-bg)}.u-tile.red .l,.u-tile.red .v{color:var(--u-red-t)}
+.u-tile.blu{background:var(--u-blu-bg)}.u-tile.blu .l,.u-tile.blu .v{color:var(--u-blu-t)}
+
+/* ---------- смужки ---------- */
+.u-pbar{position:relative;height:18px;border-radius:9px;background:var(--u-fill2);overflow:hidden}
+.u-pbar>i{position:absolute;inset:0 auto 0 0;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font:800 11px var(--u-f);font-style:normal;min-width:34px}
+.u-pbar.grn>i{background:var(--u-grn)} .u-pbar.yel>i{background:var(--u-yel);color:#5c4400} .u-pbar.red>i{background:var(--u-red)} .u-pbar.blu>i{background:var(--u-blu)}
+.u-seg{display:flex;height:18px;border-radius:9px;overflow:hidden;gap:2px}
+.u-seg>i{display:flex;align-items:center;justify-content:center;color:#fff;font:800 11px var(--u-f);font-style:normal;min-width:6px;overflow:hidden;white-space:nowrap}
+.u-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--u-mut)}.u-legend span{display:inline-flex;align-items:center;gap:5px}
+
+/* ---------- сторінка-звіт «Світлофор» ---------- */
+.u-blk{display:flex;flex-direction:column;gap:8px}
+.u-bh{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:10px 12px;border-radius:12px}
+.u-bh .u-dot{width:10px;height:10px}
+.u-it{border-radius:12px;padding:10px 12px;background:var(--u-card);border:1px solid var(--u-line)}
+.u-it summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:2px}.u-it summary::-webkit-details-marker{display:none}
+.u-it summary b{font-size:16px;font-weight:700}.u-it summary b::after{content:" ›";color:var(--u-mut);font-weight:400}.u-it[open] summary b::after{content:" ⌄"}
+.u-it summary span{font-size:13.5px;color:var(--u-mut)}
+.u-it p{margin:6px 0 2px;font-size:14px;line-height:1.5}.u-it a{color:var(--u-blu-t);font-size:14px;font-weight:600;text-decoration:none}
+.u-blk.red .u-bh{color:var(--u-ink);background:var(--u-red-bg)}.u-blk.red .u-dot{background:var(--u-red)}
+.u-blk.org .u-bh{color:var(--u-ink);background:var(--u-org-bg)}.u-blk.org .u-dot{background:var(--u-org)}
+.u-blk.vio .u-bh{color:var(--u-ink);background:#f4f0ff}.u-blk.vio .u-dot{background:#af52de}
+.u-blk.blu .u-bh{color:var(--u-ink);background:var(--u-blu-bg)}.u-blk.blu .u-dot{background:var(--u-blu)}
+.u-blk.grn .u-bh{color:var(--u-ink);background:var(--u-grn-bg)}.u-blk.grn .u-dot{background:var(--u-grn)}
+
+/* ---------- картка питання ---------- */
+.u-q{display:flex;flex-direction:column;gap:10px}
+.u-q .t{font-size:18px;font-weight:700}.u-q .why{font-size:14px;color:var(--u-mut)}
+.u-opt{display:grid;grid-template-columns:24px 1fr auto;align-items:center;column-gap:12px;row-gap:0;width:100%;min-height:56px;border:2px solid var(--u-line);background:var(--u-card);color:var(--u-ink);border-radius:var(--u-r-btn);padding:12px 14px;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
+.u-opt::before{content:"";width:22px;height:22px;border-radius:50%;border:2px solid var(--u-dim);grid-row:1/span 2}.u-opt.on::before{border:7px solid var(--u-blu)}
+.u-opt b{font-size:16px;grid-column:2}.u-opt span{font-size:13px;color:var(--u-mut);grid-column:2}
+.u-opt .rec{grid-column:3;grid-row:1/span 2;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--u-blu-t);background:var(--u-blu-bg);padding:5px 10px;border-radius:8px}
+.u-opt.on{border-color:var(--u-blu);background:var(--u-blu-bg)}
 .u-own{display:flex;gap:8px}.u-own textarea{flex:1;min-width:0;min-height:56px;border:2px solid var(--u-line);border-radius:var(--u-r-btn);padding:12px;font:inherit;background:var(--u-card);color:var(--u-ink);resize:vertical}
+.u-saved{font-size:13px;color:var(--u-grn-t);font-weight:600;min-height:18px}
+
+/* ---------- картка товару ---------- */
+.u-prod{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:start}
+.u-prod .img{width:72px;height:72px;border-radius:12px;background:var(--u-fill);display:grid;place-items:center;font-size:28px}
+.u-prod .nm{font-size:16px;font-weight:700;line-height:1.3}
+.u-prod .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;font-size:12.5px;color:var(--u-mut)}
+.u-vol{display:inline-block;padding:2px 8px;border-radius:7px;background:var(--u-blu-bg);color:var(--u-blu-t);font-weight:800;font-size:12.5px}
+.u-prod .row{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr 1.3fr;gap:12px;align-items:end;border-top:1px solid var(--u-line);padding-top:10px}
+.u-prod .row>*+*{border-left:1px solid var(--u-line);padding-left:12px}
+.u-stock b{font-size:26px;font-weight:800}.u-stock span{font-size:12px;color:var(--u-mut);display:block}
+.u-trend{display:flex;align-items:flex-end;gap:4px;height:34px}.u-trend i{flex:1;max-width:14px;border-radius:3px;background:var(--u-grn);opacity:.35}.u-trend i:last-child{opacity:1}
+.u-barcode svg{display:block;height:44px;width:100%}.u-barcode .n{font:600 12px ui-monospace,"SF Mono",monospace;letter-spacing:.12em;text-align:center;color:var(--u-ink2)}
+
+/* ---------- етикетка (58×40 мм) ---------- */
+.u-label{width:290px;height:200px;background:#fff;color:#000;border-radius:10px;border:1px solid #d1d1d6;padding:12px 14px;display:flex;flex-direction:column;gap:4px;font-family:var(--u-f)}
+.u-label .br{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#6e6e73}
+.u-label .nm{font-size:14px;font-weight:700;line-height:1.25}
+.u-label .pr{font-size:30px;font-weight:900;letter-spacing:-.02em;margin-top:auto}.u-label .pr small{font-size:14px;font-weight:700}
+.u-label .bt{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.u-label .art{font-size:11px;color:#6e6e73}
+
+/* ---------- номенклатура деревом ---------- */
+.u-tree{display:flex;flex-direction:column}
+.u-tr{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;min-height:48px;padding:6px 0;border-top:1px solid var(--u-line)}
+.u-tr .ch{width:18px;color:var(--u-mut);text-align:center}
+.u-tr.l1{background:var(--u-fill);border-radius:12px;border-top:0;padding:6px 8px;margin:4px 0}.u-tr.l1 .nm{font-weight:800;font-size:16px}.u-tr.l2{padding-left:18px}.u-tr.l2 .nm{font-weight:700;font-size:15px}.u-tr.l3{padding-left:36px}.u-tr.l3 .nm{font-size:14.5px}
+.u-tr .q{font-size:13px;color:var(--u-mut)}.u-tr .v{font-weight:800;font-variant-numeric:tabular-nums}
+
+/* ---------- міні-застосунок ---------- */
 .u-app{width:100%;max-width:390px;background:var(--u-bg);border-radius:28px;overflow:hidden;border:1px solid var(--u-line);display:flex;flex-direction:column;min-height:640px}
-.u-bar{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;background:var(--u-card);border-bottom:1px solid var(--u-line)}.u-bar .bk{font-size:17px;color:var(--u-blu-t);font-weight:600;min-width:64px}.u-bar b{font-size:17px;flex:1;text-align:center}.u-bar .r{min-width:64px;text-align:right;color:var(--u-mut);font-size:13px}
+.u-bar{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;background:var(--u-card);border-bottom:1px solid var(--u-line)}
+.u-bar .bk{font-size:17px;color:var(--u-blu-t);font-weight:600;min-width:64px}.u-bar b{font-size:17px;flex:1;text-align:center}.u-bar .r{min-width:64px;text-align:right;color:var(--u-mut);font-size:13px}
 .u-scr{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px}
-.u-row{display:grid;grid-template-columns:4px 1fr auto;gap:10px;align-items:center;background:var(--u-card);border-radius:14px;padding:10px 12px 10px 0;min-height:60px}.u-row>.st{align-self:stretch;border-radius:0 4px 4px 0}.u-row .nm{font-weight:700;font-size:15.5px}.u-row .sub{font-size:12.5px;color:var(--u-mut)}.u-row .v{font-weight:800;text-align:right}.u-row .v small{display:block;font-weight:600;font-size:11.5px;color:var(--u-mut)}
+.u-row{display:grid;grid-template-columns:4px 1fr auto;gap:10px;align-items:center;background:var(--u-card);border-radius:14px;padding:10px 12px 10px 0;min-height:60px}
+.u-row>.st{align-self:stretch;border-radius:0 4px 4px 0}.u-row .nm{font-weight:700;font-size:15.5px}.u-row .sub{font-size:12.5px;color:var(--u-mut)}.u-row .v{font-weight:800;text-align:right}.u-row .v small{display:block;font-weight:600;font-size:11.5px;color:var(--u-mut)}
 .u-row .cnt{min-width:24px;height:24px;border-radius:12px;background:var(--u-red);color:#fff;font:800 13px/24px var(--u-f);text-align:center;padding:0 7px}
 .u-row .st.red{background:var(--u-red)}.u-row .st.org{background:var(--u-org)}.u-row .st.blu{background:var(--u-blu)}.u-row .st.grn{background:var(--u-grn)}.u-row .st.gry{background:var(--u-dim)}
-.u-main{background:var(--u-red);color:#fff;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}.u-main .l{font-size:16px;font-weight:700}.u-main .v{font-size:34px;font-weight:800;letter-spacing:-.02em}.u-main .s{font-size:13px;opacity:.92}.u-main .go{margin-top:8px;background:rgba(255,255,255,.88);color:var(--u-ink);border-radius:12px;padding:10px;text-align:center;font-weight:700;font-size:14px}
-.u-nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--u-card);border-top:1px solid var(--u-line);padding:6px 4px calc(8px + env(safe-area-inset-bottom,0px))}.u-nav button{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 11px var(--u-f);color:var(--u-mut);min-height:52px;cursor:pointer}.u-nav button span{font-size:22px}.u-nav button.on{color:var(--u-blu-t)}.u-nav em{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--u-red);color:#fff;font:800 11px/18px var(--u-f);font-style:normal}
-.u-pay{display:flex;flex-direction:column;gap:8px}.u-chk{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;background:var(--u-card);border-radius:14px;padding:10px 12px;min-height:56px;border:2px solid transparent}.u-chk .bx{width:26px;height:26px;border-radius:8px;border:2px solid var(--u-dim);display:grid;place-items:center;color:#fff;font-weight:900}.u-chk.on{border-color:var(--u-blu)}.u-chk.on .bx{background:var(--u-blu);border-color:var(--u-blu)}
-.u-act{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;background:var(--u-card);border-top:1px solid var(--u-line);padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px))}
-.u-sum{background:var(--u-grn-bg);border-radius:16px;padding:12px 14px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.u-sum .l{font-size:14px;font-weight:700;color:var(--u-grn-t);width:100%}.u-sum .v{font-size:30px;font-weight:800;letter-spacing:-.02em}.u-sum .s{font-size:16px;font-weight:700;color:var(--u-ink2)}
+.u-main{background:var(--u-red);color:#fff;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}   /* макет: суцільна червона, білий текст */
+.u-main .l{font-size:16px;font-weight:700}.u-main .v{font-size:34px;font-weight:800;letter-spacing:-.02em}.u-main .s{font-size:13px;opacity:.92}
+.u-main .go{margin-top:8px;background:rgba(255,255,255,.88);color:var(--u-ink);border-radius:12px;padding:10px;text-align:center;font-weight:700;font-size:14px}
+.u-nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--u-card);border-top:1px solid var(--u-line);padding:6px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+.u-nav button{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 11px var(--u-f);color:var(--u-mut);min-height:52px;cursor:pointer}
+.u-nav button span{font-size:22px}.u-nav button.on{color:var(--u-blu-t)}
+.u-nav em{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--u-red);color:#fff;font:800 11px/18px var(--u-f);font-style:normal}
+.u-pay{display:flex;flex-direction:column;gap:8px}
+.u-chk{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;background:var(--u-card);border-radius:14px;padding:10px 12px;min-height:56px;border:2px solid transparent}
+.u-chk .bx{width:26px;height:26px;border-radius:8px;border:2px solid var(--u-dim);display:grid;place-items:center;color:#fff;font-weight:900}
+.u-chk.on{border-color:var(--u-blu)}.u-chk.on .bx{background:var(--u-blu);border-color:var(--u-blu)}
+
+/* ---------- застосунок продавця (бот точок) ---------- */
+.u-act{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;background:var(--u-card);border-top:1px solid var(--u-line);padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px))}   /* екран з дією: замість нижнього меню */
+.u-sum{background:var(--u-grn-bg);border-radius:16px;padding:12px 14px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.u-sum .l{font-size:14px;font-weight:700;color:var(--u-grn-t);width:100%}.u-sum .v{font-size:30px;font-weight:800;letter-spacing:-.02em}.u-sum .s{font-size:16px;font-weight:700;color:var(--u-ink2)}
 .u-tilebtn{background:var(--u-card);border:0;border-radius:14px;min-height:56px;font:700 14px var(--u-f);color:var(--u-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}.u-tilebtn span{font-size:20px}
 .u-grp{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--u-mut);padding:4px 4px 0}
-.u-item{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:var(--u-card);border-radius:14px;padding:10px 12px;min-height:64px}.u-item .nm{font-weight:700;font-size:15px;line-height:1.3}.u-item .sub{font-size:12.5px;color:var(--u-mut);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.u-item{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:var(--u-card);border-radius:14px;padding:10px 12px;min-height:64px}
+.u-item .nm{font-weight:700;font-size:15px;line-height:1.3}.u-item .sub{font-size:12.5px;color:var(--u-mut);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px}
 .u-step{display:flex;align-items:center;gap:6px}.u-step button{width:44px;height:44px;border-radius:50%;border:2px solid var(--u-blu-bg);background:var(--u-blu-bg);font:800 22px var(--u-f);color:var(--u-blu-t);cursor:pointer}.u-step b{min-width:28px;text-align:center;font-size:18px;font-weight:800}
+.u-mod{display:inline-flex;align-items:center;gap:4px;background:var(--u-org-bg);color:var(--u-org-t);border-radius:7px;padding:2px 8px;font-size:12px;font-weight:700}
+.u-item.mod{box-shadow:inset 3px 0 0 var(--u-org)}
+.u-modbar{background:var(--u-org-bg);color:var(--u-org-t);border-radius:10px;padding:6px 12px;font-size:13px;font-weight:700}
 .u-due{background:var(--u-org-bg);color:var(--u-org-t);border-radius:12px;padding:12px;font-weight:800;font-size:17px;text-align:center}
+.u-months{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.u-months button{min-height:44px;border-radius:10px;border:2px solid var(--u-line);background:var(--u-card);font:700 14px var(--u-f);color:var(--u-ink);cursor:pointer}.u-months button.on{border-color:var(--u-blu);background:var(--u-blu-bg);color:var(--u-blu-t)}
 .u-field{display:flex;justify-content:space-between;align-items:center;min-height:52px;border:2px solid var(--u-line);border-radius:12px;padding:0 14px;font-size:16px}.u-field b{font-size:18px}
-.u-card.saved{box-shadow:inset 0 0 0 2px var(--u-grn)}.u-count{display:flex;justify-content:space-between;align-items:baseline}.u-count b{font-size:22px;font-weight:800}
+.u-card.saved{box-shadow:inset 0 0 0 2px var(--u-grn)}
+.u-count{display:flex;justify-content:space-between;align-items:baseline}.u-count b{font-size:22px;font-weight:800}
+
 .u-link{color:var(--u-blu-t);font-size:14px;font-weight:600;cursor:pointer}
-.u-sample{position:relative;outline:2px dashed var(--u-dim);outline-offset:6px;border-radius:18px}.u-sample::before{content:"ПРИКЛАД · дані вигадані";position:absolute;top:-16px;right:8px;z-index:2;background:var(--u-ink);color:var(--u-card);font:800 10.5px var(--u-f);letter-spacing:.06em;padding:3px 8px;border-radius:6px}
-.u-sub{font-size:14px;color:var(--u-mut)}
-.u-ttl{font-size:17px;font-weight:700;margin:0}
+/* позначка «ПРИКЛАД» на вітринах і зразках — щоб вигадані дані не плутали зі справжніми задачами (Іван 28.11) */
+.u-sample{position:relative;outline:2px dashed var(--u-dim);outline-offset:6px;border-radius:18px}
+.u-sample::before{content:"ПРИКЛАД · дані вигадані";position:absolute;top:-16px;right:8px;z-index:2;background:var(--u-ink);color:var(--u-card);font:800 10.5px var(--u-f);letter-spacing:.06em;padding:3px 8px;border-radius:6px}
+
+/* ---------- графік «наростаючим підсумком» (u-cum, малює dyzain.js → uCum) ---------- */
+.u-cum svg{display:block;width:100%;height:auto;overflow:visible}
+.u-cum .ax{font:600 10.5px var(--u-f);fill:var(--u-mut)} .u-cum .gl{stroke:var(--u-line);stroke-width:1}
+.u-cum .fact{fill:none;stroke:var(--u-blu);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.u-cum .area{fill:var(--u-blu);opacity:.08}
+.u-cum .pace{fill:none;stroke:var(--u-gry);stroke-width:2;stroke-dasharray:5 5}
+.u-cum .fc{fill:none;stroke-width:2.5;stroke-dasharray:2 5;stroke-linecap:round} .u-cum .fc.ok{stroke:var(--u-grn)} .u-cum .fc.bad{stroke:var(--u-red)}
+.u-cum .plan{stroke:var(--u-ink2);stroke-width:1.5} .u-cum .pl{font:800 11px var(--u-f);fill:var(--u-ink2)}
+.u-cum .now{fill:var(--u-blu);stroke:var(--u-card);stroke-width:3}
+.u-cum .lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--u-mut);margin-top:6px}.u-cum .lg i{display:inline-block;width:18px;height:0;border-top:3px solid var(--u-blu);vertical-align:middle;margin-right:5px}
+.u-cum .lg i.p{border-top:2px dashed var(--u-gry)} .u-cum .lg i.f{border-top:2.5px dotted var(--u-grn)}
+
+/* ---------- проста таблиця рядків (назва · сума · добрати) ---------- */
+.u-tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.u-tbl th{font-size:11.5px;font-weight:600;color:var(--u-mut);text-align:right;padding:0 0 6px}.u-tbl th:first-child{text-align:left}
+.u-tbl td{padding:9px 0;border-top:1px solid var(--u-line);text-align:right;font-size:15px;font-weight:700;white-space:nowrap}
+.u-tbl td:first-child{text-align:left;font-weight:600;white-space:normal;padding-right:8px}.u-tbl td:first-child .u-dot{margin-right:7px}
+.u-tbl td small{display:block;font-size:11.5px;font-weight:500;color:var(--u-mut)}
+.u-tbl .need{color:var(--u-red-t)} .u-tbl .done{color:var(--u-grn-t)}
+.u-tbl tfoot td{border-top:2px solid var(--u-ink);font-weight:800}
+
+/* ---------- набір для «Рейсу» (водії) й інших міні-застосунків, 28.11 ---------- */
+.u-sub{font-size:14px;color:var(--u-mut)}                 /* середній підпис (водіям 12 — дрібно) */
+.u-ttl{font-size:17px;font-weight:700;margin:0}            /* заголовок картки без u-head */
 .u-mut{color:var(--u-mut)} .u-red{color:var(--u-red-t)} .u-grn{color:var(--u-grn-t)} .u-org{color:var(--u-org-t)}
+/* велике поле для числа */
 .u-inp{display:flex;flex-direction:column;gap:4px}.u-inp label{font-size:14px;font-weight:600;color:var(--u-mut)}
 .u-inp .box{display:flex;align-items:center;height:60px;border:2px solid var(--u-line);border-radius:14px;background:var(--u-card);padding:0 14px;gap:8px}
 .u-inp .box:focus-within{border-color:var(--u-blu)}.u-inp input{flex:1;min-width:0;border:0;outline:0;background:none;text-align:right;font:800 28px var(--u-f);color:var(--u-ink);font-variant-numeric:tabular-nums}
 .u-inp .un{font-size:18px;font-weight:700;color:var(--u-mut)}
+/* вибір авто плиткою */
 .u-cars{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .u-car{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--u-card);border:2px solid var(--u-line);border-radius:16px;padding:10px 8px 12px;cursor:pointer;font:inherit;color:var(--u-ink);min-height:120px}
 .u-car img,.u-car .pic{width:100%;max-width:150px;aspect-ratio:4/3;object-fit:contain;display:grid;place-items:center;font-size:44px}
@@ -70,33 +220,110 @@
 .u-car.on{border-color:var(--u-blu);background:var(--u-blu-bg)}.u-car.on .n{background:var(--u-blu);color:#fff}
 .u-cars.ask .u-car{border-style:dashed;border-color:var(--u-org);animation:u-ask 1.6s ease-in-out infinite}
 @keyframes u-ask{50%{box-shadow:0 0 0 4px var(--u-org-bg)}}@media (prefers-reduced-motion:reduce){.u-cars.ask .u-car{animation:none}}
+/* смужка маршруту: вантажівка їде до прапора (--p = % шляху) */
 .u-track{position:relative;height:30px;margin-bottom:2px}
 .u-track .tr{position:absolute;bottom:0;left:clamp(0px,calc(var(--p) * 1% - 16px),calc(100% - 56px));font-size:24px;line-height:1;transform:scaleX(-1)}
 .u-track .fl{position:absolute;bottom:0;right:0;font-size:22px;line-height:1}
+/* перемикач-пігулка */
 .u-togs{display:flex;flex-wrap:wrap;gap:8px}
 .u-tog{min-height:56px;padding:0 18px;border-radius:28px;border:2px solid var(--u-line);background:var(--u-card);font:700 16px var(--u-f);color:var(--u-ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .u-tog.on{border-color:var(--u-blu);background:var(--u-blu);color:#fff}
 .u-togs.seg{background:var(--u-fill2);border-radius:28px;padding:4px;gap:4px;flex-wrap:nowrap}.u-togs.seg .u-tog{flex:1;justify-content:center;border:0;background:none;min-height:48px}.u-togs.seg .u-tog.on{background:var(--u-card);color:var(--u-ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+/* згорнутий розділ списку */
 details.u-fold>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 4px;font-size:15px;font-weight:700;color:var(--u-mut);cursor:pointer}
 details.u-fold>summary::-webkit-details-marker{display:none}details.u-fold>summary .c{background:var(--u-fill2);color:var(--u-ink2);border-radius:10px;padding:1px 8px;font-size:13px}
 details.u-fold>summary::after{content:"▾";margin-left:auto;transition:transform .2s}details.u-fold[open]>summary::after{transform:rotate(180deg)}
+/* рядок «назва — значення» */
 .u-kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid var(--u-line);font-size:15px}
-.u-kv:first-child{border-top:0}.u-kv span{color:var(--u-mut)}.u-kv b{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
-.u-kv.total{border-top:2px solid var(--u-ink)}.u-kv.total span{color:var(--u-ink);font-weight:700}.u-kv.total b{font-size:18px;font-weight:800}
+.u-kv:first-child{border-top:0}.u-kv>span{color:var(--u-mut)}.u-kv b{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.u-kv.total{border-top:2px solid var(--u-ink)}.u-kv.total>span{color:var(--u-ink);font-weight:700}.u-kv.total b{font-size:18px;font-weight:800}
+/* коментар менеджера в рядку */
 .u-memo{display:inline-flex;align-items:center;gap:5px;background:var(--u-org-bg);color:var(--u-org-t);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600;max-width:100%}
+/* сповіщення, шторка, панель правки, плаваюча кнопка */
 .u-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--u-ink);color:var(--u-card);border-radius:14px;padding:12px 18px;font-weight:700;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:50;max-width:calc(100% - 32px)}
 .u-sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--u-card);border-radius:22px 22px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:10px;max-height:80vh;overflow:auto}
 .u-sheet::before{content:"";align-self:center;width:40px;height:5px;border-radius:3px;background:var(--u-fill2);margin-bottom:4px}
 .u-note{background:var(--u-blu-bg);border:2px dashed var(--u-blu);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.u-note .h{font-weight:800;color:var(--u-blu-t);font-size:14px}
 .u-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;border:0;background:var(--u-blu);color:#fff;font-size:28px;box-shadow:0 6px 20px rgba(0,0,0,.28);z-index:40;cursor:pointer}
+.u-static{position:static!important;transform:none!important;left:auto!important;box-shadow:0 2px 10px rgba(0,0,0,.12)}   /* лише для вітрини */
+/* стани карток */
 .u-card.red{background:var(--u-red-bg);box-shadow:inset 4px 0 0 var(--u-red)} .u-card.grn{background:var(--u-grn-bg);box-shadow:inset 4px 0 0 var(--u-grn)}
 .u-card.org{background:var(--u-org-bg);box-shadow:inset 4px 0 0 var(--u-org)} .u-card.gry{background:var(--u-gry-bg);box-shadow:inset 4px 0 0 var(--u-dim)}
 .u-card.need{box-shadow:inset 0 0 0 2px var(--u-org)}.u-card.need .u-ttl::after{content:" · заповни";color:var(--u-org-t);font-size:14px;font-weight:700}
-.u-btn.left{justify-content:space-between;text-align:left;width:100%;background:var(--u-card);color:var(--u-ink);box-shadow:inset 0 0 0 1px var(--u-line)}.u-btn.left::after{content:"›";font-size:24px;color:var(--u-mut);font-weight:400}
+/* кнопки: рядок зі стрілкою, квадратна, «ще не готово» */
+.u-btn.left{justify-content:space-between;text-align:left;width:100%}
+.u-btn.left:not(.primary):not(.secondary):not(.danger):not(.ok):not(.outline):not(.soft){background:var(--u-card);color:var(--u-ink);box-shadow:inset 0 0 0 1px var(--u-line)}   /* з варіантом кнопки зберігає її колір */.u-btn.left::after{content:"›";font-size:24px;color:var(--u-mut);font-weight:400}
 .u-btn.sq{width:56px;padding:0;flex:none;font-size:22px}
 .u-btn.soft{background:var(--u-blu-bg);color:var(--u-blu-t)}.u-btn.soft[aria-disabled="true"]{opacity:.55}
+
+/* ---------- розкладка з «Рейсу» (логістика, 28.11) ---------- */
+.u-act.one{grid-template-columns:1fr}                                   /* закріплена панель з однією кнопкою на всю ширину */
+.u-has-act .u-fab,.u-has-act .u-toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}   /* над u-act, щоб не закривали головну кнопку: клас на body */
+.u-hit{all:unset;box-sizing:border-box;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;width:100%;min-height:56px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.u-hit .nm,.u-row .nm.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.u-hit:focus-visible{outline:3px solid var(--u-blu);outline-offset:2px;border-radius:10px}
+button.u-chk{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.u-pbar.pos>i{min-width:0}                                             /* «точка 2 з 5» — без мінімальної ширини заливки */
+.u-tog.dim{opacity:.45}
+.u-ic{display:inline-block;object-fit:contain;flex:none}.u-ic.s{width:24px;height:24px}.u-ic.m{width:36px;height:36px}.u-ic.l{width:56px;height:56px}   /* мальовані значки */
+.u-car-mini{width:64px;height:48px;object-fit:contain;flex:none}
+.u-shake{animation:u-shake .4s}@keyframes u-shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}   /* «скаже, чого бракує» */
+@media (prefers-reduced-motion:reduce){.u-shake{animation:none}}
+.u-busy,[aria-busy="true"].u-btn{position:relative;color:transparent!important;pointer-events:none}
+.u-busy::after,[aria-busy="true"].u-btn::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid rgba(255,255,255,.5);border-top-color:#fff;animation:u-spin .8s linear infinite}
+.u-btn.secondary.u-busy::after,.u-btn.secondary[aria-busy="true"]::after{border-color:var(--u-dim);border-top-color:var(--u-ink)}
+@keyframes u-spin{to{transform:rotate(360deg)}}
+
+/* ---------- застосунок «Автопарк» (29.11) ---------- */
+.u-duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}                       /* шапка двома великими цифрами */
+.u-duo>div{border-radius:16px;padding:12px 14px;display:flex;flex-direction:column}.u-duo b{font-size:40px;font-weight:800;line-height:1.05;letter-spacing:-.02em}.u-duo span{font-size:14px;font-weight:700}
+.u-duo .grn{background:var(--u-grn-bg);color:var(--u-grn-t)}.u-duo .org{background:var(--u-org-bg);color:var(--u-org-t)}.u-duo .red{background:var(--u-red-bg);color:var(--u-red-t)}.u-duo .gry{background:var(--u-gry-bg);color:var(--u-gry-t)}
+.u-veh{background:var(--u-card);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.u-veh .top{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center}
+.u-veh .pic{width:110px;aspect-ratio:4/3;border-radius:12px;background:var(--u-fill);display:grid;place-items:center;font-size:44px;overflow:hidden}.u-veh .pic img{width:100%;height:100%;object-fit:contain}
+.u-veh .nm{font-size:17px;font-weight:800}.u-veh .st{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.u-chip.sleep{background:var(--u-dim);color:#fff}
+.u-fuel{display:flex;flex-direction:column;gap:4px}.u-fuel .u-pbar{height:8px}.u-fuel .u-pbar>i{min-width:0}
+.u-chips{display:flex;flex-wrap:wrap;gap:6px}
+.u-fx{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:10px;background:var(--u-fill);font-size:13px;font-weight:700;color:var(--u-ink2)}
+.u-fx.warn{background:var(--u-org-bg);color:var(--u-org-t);box-shadow:0 0 0 2px var(--u-org),0 0 12px rgba(255,149,0,.45)}   /* проблемне «світиться» */
+.u-fx.bad{background:var(--u-red-bg);color:var(--u-red-t);box-shadow:0 0 0 2px var(--u-red),0 0 12px rgba(255,59,48,.4)}
+.u-fx.ok{background:var(--u-grn-bg);color:var(--u-grn-t)}
+/* рейтинг / звіт за період */
+.u-rank{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.u-rank th{font-size:11px;font-weight:600;color:var(--u-mut);text-align:right;padding:0 4px 6px;line-height:1.2}.u-rank th:first-child{text-align:left}
+.u-rank td{padding:10px 4px;border-top:1px solid var(--u-line);text-align:right;font-weight:700;font-size:14.5px}
+.u-rank td:first-child{text-align:left;white-space:nowrap}.u-rank .md{font-size:18px;margin-right:4px}
+.u-rank .best{color:var(--u-grn-t);background:var(--u-grn-bg);border-radius:8px}.u-rank .worst{color:var(--u-red-t);background:var(--u-red-bg);border-radius:8px}
+/* мапа-трек */
+.u-map{position:relative;border-radius:18px;overflow:hidden;background:#e8eef3;aspect-ratio:4/3;border:1px solid var(--u-line)}
+.u-map svg{position:absolute;inset:0;width:100%;height:100%}
+.u-map .road{stroke:#fff;stroke-width:6;fill:none}.u-map .route{stroke:var(--u-blu);stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.u-map .stop{fill:var(--u-dim);stroke:#fff;stroke-width:3}.u-map .start{fill:var(--u-grn);stroke:#fff;stroke-width:3}.u-map .idle{fill:var(--u-org);stroke:#fff;stroke-width:3}
+.u-map .flag{font-size:22px}
+.u-maplg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--u-mut)}.u-maplg i{display:inline-block;vertical-align:middle;margin-right:5px}
+.u-maplg .l{width:18px;height:0;border-top:4px solid var(--u-blu);border-radius:2px}.u-maplg .d{width:10px;height:10px;border-radius:50%;background:var(--u-dim)}.u-maplg .o{width:10px;height:10px;border-radius:50%;background:var(--u-org)}
+.u-tile.vio{background:#f4f0ff}.u-tile.vio .l,.u-tile.vio .v{color:#6e3fd1}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .u-tile.vio{background:#251c3f}:root:not([data-theme="light"]) .u-tile.vio .l,:root:not([data-theme="light"]) .u-tile.vio .v{color:#b9a0ff}}
+
+/* ---------- товар без помилок (Іван 29.11: «об'єм і номери фарб — виділяти кольором, щоб мінімізувати помилку») ---------- */
+.u-ml{display:inline-flex;align-items:baseline;gap:2px;background:#32ade6;color:#fff;border-radius:9px;padding:3px 10px;font:800 17px var(--u-f);white-space:nowrap;letter-spacing:-.01em}   /* обʼєм: бірюзова, велика */
+.u-ml small{font-size:13px;font-weight:700}
+.u-tone{display:inline-flex;align-items:center;background:#af52de;color:#fff;border-radius:9px;padding:3px 10px;font:800 19px ui-monospace,"SF Mono",Menlo,monospace;white-space:nowrap;letter-spacing:.02em}   /* тон фарби: фіолетова, моноширинна */
+.u-tone i{font-style:normal;color:#ffd60a;margin:0 2px;font-weight:900}   /* скісна риска — жовта, щоб 10/1 і 0/01 не злипались */
+.u-like{display:inline-flex;align-items:center;gap:4px;background:var(--u-org);color:#fff;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:800;white-space:nowrap}
+.u-item.like{box-shadow:inset 0 0 0 2px var(--u-org);outline:2px dashed var(--u-org);outline-offset:2px}
+.u-item .codes{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+
+/* ---------- темна тема для будь-якого блоку: клас .u-dark (Telegram у темному режимі) ---------- */
+.u-dark{--u-bg:#000;--u-card:#1c1c1e;--u-ink:#f5f5f7;--u-ink2:#d1d1d6;--u-mut:#98989f;--u-dim:#636366;--u-line:#2c2c2e;--u-fill:#2c2c2e;--u-fill2:#3a3a3c;
+ --u-red-t:#ff6961;--u-red-bg:#4a1518;--u-org-t:#ffb35c;--u-org-bg:#4a2a0c;--u-blu-t:#6cb4ff;--u-blu-bg:#0f2c52;--u-grn-t:#5ee07f;--u-grn-bg:#123a1f;--u-gry-bg:#2c2c2e;
+ background:var(--u-bg);color:var(--u-ink);color-scheme:dark}
+/* у темній темі статуси лишаються яскравими: тоновані плитки й мʼякі плашки — насиченіші, ніж у системній темній */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--u-red-bg:#4a1518;--u-org-bg:#4a2a0c;--u-blu-bg:#0f2c52;--u-grn-bg:#123a1f;--u-org-t:#ffb35c;--u-grn-t:#5ee07f;--u-blu-t:#6cb4ff}}
+:root[data-theme="dark"]{--u-red-bg:#4a1518;--u-org-bg:#4a2a0c;--u-blu-bg:#0f2c52;--u-grn-bg:#123a1f;--u-org-t:#ffb35c;--u-grn-t:#5ee07f;--u-blu-t:#6cb4ff}
 /* === кінець dyzain.css === */
-/* === клей «Рейсу»: лише розкладка на екрані телефона і скидання стилів кнопок-рядків; вигляд — із набору === */
+/* === клей «Рейсу»: лише розкладка на екрані телефона; вигляд — із набору === */
 html,body{margin:0;background:var(--u-bg)}
 body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u button,.u a{-webkit-tap-highlight-color:transparent}
@@ -104,46 +331,35 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u-scr{padding:12px 12px 8px}
 .u-head>.u-h2,.u-head>.u-h1{flex:1;min-width:0;line-height:1.2}
 .u-head>.u-link{margin-left:auto}
-.u-shake{animation:u-shake .35s}
-@keyframes u-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
-@media (prefers-reduced-motion:reduce){.u-shake{animation:none}}
 .u-btn{padding-top:8px;padding-bottom:8px;line-height:1.2;text-align:center}
 .u-btn.left{font-size:16px;padding-left:14px;padding-right:14px}
 .u-btn.left>span:first-child{flex:1;min-width:0}
 .u-btn[disabled]{opacity:.4}
 #dock.u-act{position:fixed;left:0;right:0;bottom:0;z-index:5}
-.u-act>.wide{grid-column:1/-1}.u-act .u-btn{padding-left:10px;padding-right:10px}
-#mic.u-fab{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.u-act .u-btn{padding-left:10px;padding-right:10px}
 #mic.rec{background:var(--u-red)}
 .u-tiles>.u-btn{padding:8px 6px;font-size:15px}.u-tiles>.u-btn>span{white-space:nowrap}
 .u-tilebtn{padding:8px;text-align:center;line-height:1.25}.u-tilebtn b{font-size:14px}
-.u-tog.dim{opacity:.45}
 .u-fold>.u-scr{padding:0 0 4px}
 .u-row{width:100%}
-.u-hit{display:block;min-width:0;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
-.u-row .u-count{align-items:center;gap:10px}
-.u-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.u-row .v{white-space:nowrap}
-.u-row .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.u-row .sub.wrap{white-space:normal}
-.u-row .u-memo{margin:5px 6px 0 0}
-.u-chk{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.u-hit{text-align:left;min-width:0}.u-hit>div{min-width:0}
+.u-hit .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-hit .u-memo{margin:5px 6px 0 0}
+.u-hit>span.v{white-space:nowrap;align-self:start;padding-top:2px}
 .u-chk .t{min-width:0}.u-chk .s{font-weight:800;white-space:nowrap}
 .u-pair{display:flex;gap:8px;align-items:stretch}.u-pair>.u-chk{flex:1;min-width:0}
 .u-step{justify-content:center}
-.u-pbar.pos>i{min-width:0}
 .u-fb{display:contents}
-.u-carmini{height:1.5em;width:3em;object-fit:contain;vertical-align:-.42em}
-.u-tilebtn .u-carmini{display:block;height:1.9em;width:3.8em;margin:-2px auto 1px}
+.u-head .u-car-mini{width:48px;height:36px;vertical-align:middle}
 .u-np{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.24em}
-.u-ic{display:inline-block;width:1.3em;height:1.3em;vertical-align:-.27em;background-repeat:no-repeat;flex:none}
-img.u-ic{object-fit:contain}
+.u-ic{width:1.3em;height:1.3em;vertical-align:-.27em;background-repeat:no-repeat}
 #main .u-btn .u-ic{width:1.9em;height:1.9em;vertical-align:-.6em;margin:-.2em .15em -.2em 0}
 #main .u-btn .u-ic.sm,#main .u-tiles .u-btn .u-ic,#main .u-btn.sq .u-ic{width:1.3em;height:1.3em;vertical-align:-.27em;margin:0}
 .u-center{text-align:center;padding:40px 0;display:flex;flex-direction:column;align-items:center;gap:6px}
-.u-busy .u-btn,.u-busy .u-hit,.u-busy .u-chk,.u-busy .u-car{pointer-events:none;opacity:.6}
+.u-wait .u-btn,.u-wait .u-hit,.u-wait .u-chk,.u-wait .u-car{pointer-events:none;opacity:.6}
 </style>
 </head>
-<body class="u">
+<body class="u u-has-act">
 <div id="main" class="u-scr"><div class="u-center u-mut">Відкриваю рейс…</div></div>
 <div id="dock" class="u-act" hidden></div>
 <div id="sheet"></div>
@@ -179,7 +395,7 @@ function buzz(kind){ try { tg && tg.HapticFeedback && (kind ? tg.HapticFeedback.
 let busy = false;
 async function api(act, args){
   if (busy) return null;
-  busy = true; document.body.classList.add("u-busy");
+  busy = true; document.body.classList.add("u-wait");
   try {
     const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act, args:args || {}})});
     const j = await r.json();
@@ -190,12 +406,12 @@ async function api(act, args){
     if (!j.ok) { toast(j.msg || "Не вийшло"); buzz("error"); return null; }
     return j;
   } catch(e) { toast("Немає зв'язку. Спробуй ще раз."); buzz("error"); return null; }
-  finally { busy = false; document.body.classList.remove("u-busy"); }
+  finally { busy = false; document.body.classList.remove("u-wait"); }
 }
 const stop = () => S.run && S.run.stops[S.i];
 const SCREENS = {menu:"меню путівок", list:"список точок", card:"картка точки", pick:"вибір накладних", reasons:"не забрав — чому", block:"боржник",
   problem:"проблема з товаром", items:"список товару", qty:"кількість", expense:"витрата", close:"здача каси", done:"касу здано", veh:"вибір авто",
-  day:"звіт за день", post:"пошта", shut:"бот зачинено"};
+  day:"звіт за день", post:"пошта", shut:"бот зачинено", rating:"рейтинг"};
 function whereNow(){ const st = ["card", "pick", "reasons", "block", "problem", "items", "qty"].includes(S.scr) ? stop() : null;
   return (SCREENS[S.scr] || S.scr) + (st ? " · " + st.name : "") + (S.run ? " · " + S.run.title : ""); }
 
@@ -207,7 +423,7 @@ const PIC = {"➖":"miss", "🔁":"wrong", "🧴💥":"dmg", "🙅":"refuse", "�
   "←":"back", "→":"next", "›":"chev", "⏩":"fast", "✔️":"check", "✖":"cross", "☐":"box-off", "☑️":"box-on", "✏️":"pencil", "❓":"question", "⏸":"pause",
   "🚚":"truck", "🚐":"van", "🏁":"flag", "📍":"pin", "📄":"sheet", "📋":"report", "🎓":"learn", "💵":"cash", "💰":"moneybag", "💸":"spend", "📦":"box",
   "📤":"send", "📥":"receive", "📞":"phone", "💬":"chat", "👤":"person", "👥":"people", "🎤":"mic", "⚠️":"warn", "❗":"alert", "✅":"ok", "⛔":"stop", "🚫":"ban",
-  "🔐":"lock", "⚡":"bolt", "🌙":"moon", "🔴":"dot-red", "🟢":"dot-green", "🟡":"dot-yellow", "⚪":"dot-white", "💇‍♀️✂️":"hair", "💅":"nails"};
+  "🔐":"lock", "⚡":"bolt", "🌙":"moon", "⛽":"fuel", "🏎":"speed", "🏆":"cup", "🔴":"dot-red", "🟢":"dot-green", "🟡":"dot-yellow", "⚪":"dot-white", "💇‍♀️✂️":"hair", "💅":"nails"};
 const picSheet = () => "img/icons.webp", picBig = name => "img/ic-" + name + ".webp";
 let PICRE = null; const PICBY = {};
 function picsOn(){             // вмикається, коли аркуш значків справді завантажився
@@ -350,7 +566,8 @@ function vMenu(){
     }
   });
   h += `<button class="u-btn left" data-a="start" data-id="demo"><span>🎓 Навчальний рейс</span></button>`;
-  h += lateHtml(m.late) + ratingHtml(m.rating);
+  h += lateHtml(m.late);
+  if (m.rating) h += `<button class="u-btn left" data-a="rating"><span>🏁 Рейтинг</span></button>`;
   return [h, S.run ? [["back", "← Назад", "list"]] : []];
 }
 function lateHtml(late){        // касу здано, а день ще не скінчився: пошту можна дописати. Один рядок на день, навчальних рейсів тут немає
@@ -359,25 +576,36 @@ function lateHtml(late){        // касу здано, а день ще не с
   return `<button class="u-btn left" data-a="latepost" data-run="${l.run}"><span><b>${NP} Дописати пошту за сьогодні</b><br><span class="u-sub" style="font-weight:500">${esc(l.title)} · 📤 ${l.sent} · 📥 ${l.received}</span></span></button>`;
 }
 const n1 = x => x == null ? "—" : String(Math.round(x * 10) / 10).replace(".", ",");
-function ratingHtml(r){         // власник 29.11: «здав — і в кінці: дивись, твій рейтинг». Чужих імен водій не бачить — лише місце й найкраще число
-  if (!r) return "";
-  let h = "";
-  const me = r.me, best = r.best || {};
-  if (me) {
-    h += `<div class="u-card"><div class="u-head"><b>🏁 Твій рейтинг</b><span class="u-cap">${esc(r.month)}</span></div>
-      ${me.place_fuel ? `<div class="u-hero"><div><div class="u-big">${me.place_fuel}<small>місце з ${me.n}</small></div><div class="u-sub">за витратою пального</div></div>${best.l100 != null ? `<div class="u-side"><span class="u-cap">найкращий</span><b>${n1(best.l100)} л</b></div>` : ""}</div>` : ""}
-      <div class="u-tiles"><div class="u-tile ${me.fuel_tone === "gry" ? "" : me.fuel_tone}"><span class="l">Пальне</span><span class="v">${n1(me.l100)}</span><span class="s">${me.l100 == null ? "мало кілометрів" : "л на 100 км"}</span></div>
-        <div class="u-tile ${me.speed_tone}"><span class="l">Макс. швидкість</span><span class="v">${me.vmax == null ? "—" : Math.round(me.vmax)}</span><span class="s">км/год${me.over110 ? ` · ${me.over110} ${plural(me.over110, "день", "дні", "днів")} понад 110` : ""}</span></div></div>
-      <div class="u-tiles"><div class="u-tile"><span class="l">Холостий хід</span><span class="v">${me.idle == null ? "—" : Math.round(me.idle)}</span><span class="s">хв за день${best.idle != null ? ` · найкращий ${Math.round(best.idle)}` : ""}</span></div>
-        <div class="u-tile"><span class="l">Точок за день</span><span class="v">${n1(me.ppd)}</span><span class="s">${best.ppd != null ? `найкращий ${n1(best.ppd)}` : ""}</span></div></div>
-      <div class="u-sub">Це те, що впливає на витрати фірми${me.days ? ` · за ${me.days} ${plural(me.days, "день", "дні", "днів")}` : ""}.</div></div>`;
-  }
-  if (r.all && r.all.length) {
-    h += `<div class="u-grp">🏁 Рейтинг водіїв · ${esc(r.month)}</div>` + r.all.map(d =>
-      `<div class="u-row"><i class="st ${d.fuel_tone || "blu"}"></i><div><div class="u-count"><span class="nm">${d.place_fuel ? d.place_fuel + " · " : ""}${esc(d.name)}</span><span class="v">${d.l100 == null ? "—" : n1(d.l100) + " л"}</span></div>
-        <div class="sub wrap">${d.vmax == null ? "" : `<span class="${d.speed_tone === "red" ? "u-red" : d.speed_tone === "org" ? "u-org" : ""}">макс. ${Math.round(d.vmax)} км/год</span> · `}холостий ${d.idle == null ? "—" : Math.round(d.idle)} хв/день · ${n1(d.ppd)} точок/день · ${d.days || 0} ${plural(d.days || 0, "день", "дні", "днів")}</div></div><span></span></div>`).join("");
-  }
-  return h;
+// Рейтинг (власник 29.11): окрема кнопка, а не частина маршруту; один період для всіх, імена бачать усі; по кожному показнику —
+// хто перший і хто останній, з підписом «менше — краще» чи «більше — краще», бо голе число нічого не каже.
+const RATE = [
+  {k:"l100", ico:"⛽", name:"Пальне на 100 км", unit:"л", low:true, fmt:n1, none:"мало км"},
+  {k:"vmax", ico:"🏎", name:"Найбільша швидкість", unit:"км/год", low:true, fmt:x => Math.round(x), extra:"over110", extraName:"днів<br>понад 110"},
+  {k:"idle", ico:"⏸", name:"Двигун працює на місці", unit:"хв за день", low:true, fmt:x => Math.round(x)},
+  {k:"ppd", ico:"📍", name:"Точок за день", unit:"", low:false, fmt:n1},
+];
+const MEDAL = ["🥇", "🥈", "🥉"];
+function rateOrder(rows, m){   // найкращий — перший; без даних — у кінці
+  const have = rows.filter(r => r[m.k] != null).sort((a, b) => m.low ? a[m.k] - b[m.k] : b[m.k] - a[m.k]);
+  return [have, rows.filter(r => r[m.k] == null)];
+}
+function vRating(){
+  const R = S.rating || {periods:[]}, per = R.periods[S.rper || 0] || R.periods[0];
+  let h = `<div class="u-head"><span class="u-h1">🏁 Рейтинг</span></div>`;
+  if (!per) return [h + `<div class="u-card">Рейтингу ще немає.</div>`, [["back wide", "← Назад", "tomenu"]]];
+  if (R.periods.length > 1) h += `<div class="u-togs seg">${R.periods.map((p, n) => `<button class="u-tog${n === (S.rper || 0) ? " on" : ""}" data-a="rper" data-n="${n}">${esc(p.label)}</button>`).join("")}</div>`;
+  const [fuel] = rateOrder(per.rows, RATE[0]), top = fuel[0];
+  if (top) h += `<div class="u-card grn"><div class="u-eyebrow">🏆 Найекономніший · ${esc(per.label)}</div><div class="u-big">${esc(top.name)}</div><div class="u-sub">${n1(top.l100)} л на 100 км — найменше пального${fuel.length > 1 ? ` серед ${fuel.length}` : ""}</div></div>`;
+  RATE.forEach(m => {
+    const [have, none] = rateOrder(per.rows, m);
+    if (!have.length) return;
+    const tr = (r, n) => `<tr><td>${n < 3 && n >= 0 ? `<span class="md">${MEDAL[n]}</span>` : `<span class="md">${n >= 0 ? n + 1 : "·"}</span>`}${esc(r.name)}${r.me ? ` <span class="u-chip soft blu">ти</span>` : ""}</td>
+      <td class="${n === 0 && have.length > 1 ? "best" : n === have.length - 1 && have.length > 2 ? "worst" : ""}">${n >= 0 ? m.fmt(r[m.k]) : esc(m.none || "—")}</td>${m.extra ? `<td>${r[m.extra] || "—"}</td>` : ""}</tr>`;
+    h += `<div class="u-card"><div class="u-head"><span class="u-ico">${m.ico}</span><b>${m.name}</b><span class="u-cap">${m.low ? "менше — краще" : "більше — краще"}</span></div>
+      <table class="u-rank"><thead><tr><th>Водій</th><th>${m.unit}</th>${m.extra ? `<th>${m.extraName}</th>` : ""}</tr></thead><tbody>${have.map(tr).join("")}${none.map(r => tr(r, -1)).join("")}</tbody></table></div>`;
+  });
+  h += `<div class="u-sub">Це те, що впливає на витрати фірми. Рахується з GPS, оновлюється щоночі.</div>`;
+  return [h, [["back wide", "← Назад", "tomenu"]]];
 }
 function rowHtml(st){          // смужка зліва — світлофор набору: червоний — борг, синій — у роботі
   const sub = [];
@@ -388,15 +616,15 @@ function rowHtml(st){          // смужка зліва — світлофор
   if (st.addr) sub.push(esc(st.addr));
   const right = st.free && st.due <= 0 ? `<span class="u-chip soft org">без оплати</span>` : money(st.due);
   return `<div class="u-row"><i class="st ${st.debt > 0 ? "red" : "blu"}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div class="u-count"><span class="nm">${esc(st.name)}</span><span class="v u-num">${right}</span></div>
-    <div class="sub">${sub.join(" · ")}</div>${(st.comments || []).map(c => `<span class="u-memo">💬 ${esc(c)}</span>`).join("")}</button>${callBtn(st)}</div>`;
+    <div><div class="nm">${esc(st.name)}</div><div class="sub">${sub.join(" · ")}</div>${(st.comments || []).map(c => `<span class="u-memo">💬 ${esc(c)}</span>`).join("")}</div>
+    <span class="v u-num">${right}</span></button>${callBtn(st)}</div>`;
 }
 function doneRow(st){          // зелений — забрав усе, помаранчевий — чекаємо грошей, сірий — без оплати, червоний — не забрав
   const s = st.status, ico = s.cash > 0 ? (s.kind === "paid" ? "🟢" : "🟡") : (s.reason === "acct" ? "💳" : s.kind === "given" ? "⚪" : "🔴");
   const tone = s.cash > 0 ? (s.kind === "paid" ? "grn" : "org") : (s.reason === "acct" ? "org" : s.kind === "given" ? "gry" : "red");
   return `<div class="u-row"><i class="st ${tone}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div class="u-count"><span class="nm">${ico} ${esc(st.name)}</span><span class="v u-num">${s.cash > 0 ? money(s.cash) : ""}</span></div>
-    <div class="sub">${esc(s.text)}</div></button><span></span></div>`;
+    <div><div class="nm">${ico} ${esc(st.name)}</div><div class="sub">${esc(s.text)}</div></div>
+    <span class="v u-num">${s.cash > 0 ? money(s.cash) : ""}</span></button><span></span></div>`;
 }
 function fold(key, label, n, inner){     // розділ списку, що згортається; стан пам'ятаємо, щоб не закривався після кожної відмітки
   return `<details class="u-fold" data-k="${key}"${S.open[key] ? " open" : ""}><summary>${label} <span class="c">${n}</span></summary><div class="u-scr">${inner}</div></details>`;
@@ -544,7 +772,7 @@ function carName(code){ const v = (S.cfg.vehicles || []).find(x => x.code === co
 const carSrc = v => "img/" + v.img + ".webp";
 function carMini(code){         // маленька картинка саме цього авто — на кнопці «змінити авто» й у звіті за день
   const v = (S.cfg.vehicles || []).find(x => x.code === code);
-  return v && v.img ? `<img class="u-carmini" src="${esc(carSrc(v))}" alt="">` : "🚐";
+  return v && v.img ? `<img class="u-car-mini" src="${esc(carSrc(v))}" alt="">` : "🚐";
 }
 function carPic(v){            // мальована картинка авто; якщо її немає або не завантажилась — проста машинка свого кольору
   if (!v.img) return carSvg(v);
@@ -637,23 +865,23 @@ function vClose(){
 function vDone(){
   const d = S.done;
   return [`<div class="u-center"><div style="font-size:64px">🏁</div><div class="u-h2">Касу здано</div><div class="u-big">${money(d.hand)}</div><div class="u-mut">${esc(d.title)}</div>${d.crew && d.crew.length > 1 ? `<div class="u-mut">👥 ${esc(d.crew.join(" + "))} · усе навпіл</div>` : ""}</div>
-    ${d.run && S.cfg.daily ? `<button class="u-btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-sub" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span></button>` : ""}
-    ${ratingHtml(d.rating)}`, [["go", "Готово", "exit"]]];
+    ${d.run && S.cfg.daily ? `<button class="u-btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-sub" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span></button>` : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
-const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost};
-const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list"};
+const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
+const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
 
 const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go off":"primary", "go soft":"soft", "blue wide":"outline"};
 function drawDock(dock){       // унизу — «назад» і одна головна синя дія екрана
   $("dock").hidden = !dock.length;
+  $("dock").classList.toggle("one", dock.length === 1);
   $("dock").innerHTML = dock.map(([cls, label, act]) => {
     const nav = cls.startsWith("back") && BACK[S.scr] === act || act === "list";
-    return `<button class="u-btn ${DOCK[cls] || "secondary"}${dock.length === 1 ? " wide" : ""}" data-a="${nav ? "go" : act}" data-to="${act}" ${cls.includes("off") ? "disabled" : ""}><span>${label}</span></button>`;
+    return `<button class="u-btn ${DOCK[cls] || "secondary"}" data-a="${nav ? "go" : act}" data-to="${act}" ${cls.includes("off") ? "disabled" : ""}><span>${label}</span></button>`;
   }).join("");
 }
 function render(keep){
-  if (!["done", "menu", "shut"].includes(S.scr) && !S.run && !(S.scr === "post" && S.late)) S.scr = "menu";
+  if (!["done", "menu", "shut", "rating"].includes(S.scr) && !S.run && !(S.scr === "post" && S.late)) S.scr = "menu";
   if (S.scr === "list" && S.cfg.daily && S.run && !(S.run.vehicles || []).length) S.scr = "veh";   // спершу — яким авто
   const y = keep ? window.scrollY : 0, focus = keep && document.activeElement && document.activeElement.id === "sum";
   const [html, dock] = V[S.scr]();
@@ -755,6 +983,8 @@ const A = {
     if (await api("vehicle", {codes:S.veh})) { const to = S.vehBack || "list"; S.veh = null; S.vehBack = null; if (S.day) S.day.car = ""; go(to); } else render(true); },
   tomenu: async () => { if (await api("menu")) { S.veh = null; S.scr = "menu"; render(); } },
   today: () => go("day"),
+  rating: async () => { const j = await api("rating"); if (j && j.rating) { S.rating = j.rating; S.rper = 0; go("rating"); } else if (j) toast("Рейтингу ще немає"); },
+  rper: d => { S.rper = +d.n; render(true); },
   skip: async () => { if (await api("skip")) { toast("Точки відмічено — можна здавати касу"); go("list"); } },
   dayok: d => { S.day.ok = d.v === "1"; render(true); },
   daycar: d => { S.day.car = d.c; render(true); },

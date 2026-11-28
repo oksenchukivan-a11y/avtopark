@@ -195,7 +195,7 @@ async def menu(uid, day=None, quick=False):
     out = {"sheets": sheets, "note": note, "locked": bool(run and engine.has_marks(run) and not admin)}
     if daily.enabled():
         out["late"] = daily.late(uid)                             # касу здано, а на пошту ще поїде — дописує тут
-    out["rating"] = rating.view(uid, admin)                       # «твій рейтинг» за місяць; власникові — усі водії
+    out["rating"] = rating.view(uid) is not None                  # є що показати — в меню з'являється кнопка «Рейтинг»
     if admin:
         out["people"] = [{"id": t, "name": names.get(t, str(t))} for t in sorted(hd.TESTERS) if t != hd.ADMIN]
         out["crew_max"] = hd.CREW_MAX
@@ -499,6 +499,11 @@ async def a_post_late(uid, a):
     return {"menu": await menu(uid, quick=True)}
 
 
+async def a_rating(uid, a):
+    """Рейтинг водіїв — окремий екран (власник 29.11: «процес — це сьогоднішній маршрут, а рейтинг — окремо»)."""
+    return {"rating": rating.view(uid)}
+
+
 async def a_parcels(uid, a):
     """Що сьогодні має прийти поштою — підказка над полем «Отримав»."""
     run_id, run = store.open_run(uid)                             # після здачі каси рейсу вже немає — день сьогоднішній
@@ -638,8 +643,7 @@ async def a_close(uid, a, who=""):
     d = run.get("daily") or {}                           # «ще поїдеш на пошту?» — лише у справжньому рейсі й поки пошту не вписано
     late_run = run_id if d and not (d.get("sent") or d.get("received")) and any(x["run"] == run_id for x in daily.late(uid)) else None
     return {"done": {"hand": t["hand"], "cash": t["cash"], "spent": t["spent"], "unpaid": t["unpaid"],
-                     "title": v["title"], "crew": v["crew"], "run": late_run, "rating": rating.view(uid, uid == hd.ADMIN)},
-            "run": None}
+                     "title": v["title"], "crew": v["crew"], "run": late_run}, "run": None}
 
 
 async def mgr_preview(bot, uid, run, who):
@@ -728,7 +732,7 @@ ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assig
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
            "fix": a_fix, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
-           "post": a_post, "post_late": a_post_late, "parcels": a_parcels, "note": a_note, "skip": a_skip}
+           "post": a_post, "post_late": a_post_late, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
 
 
 # ---------- веб ----------
