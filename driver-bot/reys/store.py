@@ -178,8 +178,8 @@ def close(run_id, run):
 def log(run_id, tg_id, action, **payload):
     """Журнал: хто, коли і що натиснув. Нічого не стирається, навіть після «Виправити»."""
     with db() as c:
-        c.execute("INSERT INTO reys_events(run_id, ts, tg_id, action, payload) VALUES(?,?,?,?,?)",
-                  (run_id, now(), tg_id, action, json.dumps(payload, ensure_ascii=False)))
+        return c.execute("INSERT INTO reys_events(run_id, ts, tg_id, action, payload) VALUES(?,?,?,?,?)",
+                         (run_id, now(), tg_id, action, json.dumps(payload, ensure_ascii=False))).lastrowid
 
 
 def phone(name):

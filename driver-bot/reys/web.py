@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from . import build, daily, engine, fold, onec, store, tail, ui, view
+from . import build, daily, engine, fold, onec, returns, store, tail, ui, view
 from . import handlers as hd
 
 log = logging.getLogger("reys.web")
@@ -330,6 +330,7 @@ async def a_none(uid, a):
     else:
         engine.mark_none(st, uid, reason, left=reason != "closed")
         store.log(run_id, uid, "none", stop=st["name"], reason=reason)
+    returns.sync(uid, run_id, run, st, trial=uid in hd.trial_ids())      # товар не залишив — складу одразу
     store.save(run_id, run)
     return {}
 
@@ -338,6 +339,7 @@ async def a_fix(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a)
     store.log(run_id, uid, "fix", stop=st["name"], was=st["status"])
+    returns.cancel(uid, run_id, run, st, trial=uid in hd.trial_ids())
     st["status"] = None
     store.save(run_id, run)
     return {}
@@ -384,6 +386,7 @@ async def a_problem(uid, a):
     for it, qty in picked:
         hd.apply_one(uid, run_id, st, kind, it, qty)
     st.pop("psel", None)
+    returns.sync(uid, run_id, run, st, trial=uid in hd.trial_ids())      # відмова, пошкоджене, не той товар — складу одразу
     store.save(run_id, run)
     return {"n": len(picked)}
 
@@ -399,6 +402,7 @@ async def a_other(uid, a):
         raise Bad("У цій точці сьогодні немає накладних")
     engine.add_other(st, kind)
     store.log(run_id, uid, "problem", stop=st["name"], inv="—", kind=kind, item=engine.OTHER_ITEM, qty=0, cut=0)
+    returns.sync(uid, run_id, run, st, trial=uid in hd.trial_ids())
     store.save(run_id, run)
     return {}
 

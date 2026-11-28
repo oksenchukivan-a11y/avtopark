@@ -13,7 +13,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
-from . import build, daily, engine, fold, onec, store, tail, ui
+from . import build, daily, engine, fold, onec, returns, store, tail, ui
 
 log = logging.getLogger("reys")
 TZ = ZoneInfo("Europe/Kyiv")
@@ -117,13 +117,14 @@ def sent(msg):
 
 
 def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, people=None,
-          vehicles=None, km_for=None, to_reports=None, on_damage_photo=None, expected_parcels=None):
+          vehicles=None, km_for=None, to_reports=None, on_damage_photo=None, expected_parcels=None, on_return=None):
     """Викликати один раз у main() ПЕРЕД підключенням основного роутера бота.
     people — необов'язковий словник {tg_id: ім'я водія}, щоб власник бачив імена, а не номери.
     vehicles — {код авто: назва}: з ним у рейсі з'являється «Звіт за день» (авто, ящики, пошта, стан авто).
     km_for(коди, день) → (км, деталі) або None; to_reports(рядок) — запис у старий звіт (лише з REYS_TO_REPORTS=1);
     on_damage_photo(bot, tg_id, file_id, авто, опис) — що бот робить із фото пошкодження;
-    expected_parcels(день) → [{supplier, ttn, places}] — посилки, які мають прийти (підказка водієві)."""
+    expected_parcels(день) → [{supplier, ttn, places}] — посилки, які мають прийти (підказка водієві);
+    on_return(подія) — складу одразу: товар їде назад (відмова, пошкоджене, не той, точку не здано) або відмітку скасовано."""
     global ON_SENT, ON_ACT
     ON_SENT, ON_ACT = on_sent, on_act
     from . import web                       # тут, а не вгорі: web сам користується цим файлом
@@ -142,6 +143,7 @@ def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, p
     daily.init()
     tail.init()
     fold.init()
+    returns.ON_RETURN = on_return
     daily.VEHICLES = {str(k): str(v) for k, v in (vehicles or {}).items()}
     daily.KM_FOR, daily.TO_REPORTS, daily.ON_PHOTO, daily.PARCELS = km_for, to_reports, on_damage_photo, expected_parcels
     for tg_id, name in (people or {}).items():
@@ -769,6 +771,7 @@ async def cb_fix(cb: CallbackQuery):
     if run.get("closed"):
         return await cb.answer("Касу вже здано — виправити може тільки касир.", show_alert=True)
     store.log(run_id, cb.from_user.id, "fix", stop=st["name"], was=st["status"])
+    returns.cancel(cb.from_user.id, run_id, run, st, trial=cb.from_user.id in trial_ids())
     st["status"] = None
     store.save(run_id, run)
     await cb.answer("Відмітку знято")
@@ -888,6 +891,7 @@ async def cb_reason(cb: CallbackQuery):
         return await show(cb, *ui.screen_block(st, i))      # боржник: спершу дзвінок менеджеру
     engine.mark_none(st, cb.from_user.id, reason, left=reason != "closed")
     store.log(run_id, cb.from_user.id, "none", stop=st["name"], reason=reason)
+    returns.sync(cb.from_user.id, run_id, run, st, trial=cb.from_user.id in trial_ids())
     await cb.answer("Записано")
     await back_to_list(cb, run_id, run)
 
@@ -903,6 +907,7 @@ async def cb_block(cb: CallbackQuery):
     engine.mark_none(st, cb.from_user.id, reason, left=allowed)
     st["status"]["text"] = engine.REASONS[reason] + " · " + ("менеджер дозволив залишити" if allowed else "товар не залишив")
     store.log(run_id, cb.from_user.id, "debtor", stop=st["name"], manager=st["manager"], left=allowed)
+    returns.sync(cb.from_user.id, run_id, run, st, trial=cb.from_user.id in trial_ids())
     await cb.answer("Записано")
     await back_to_list(cb, run_id, run)
 
@@ -1035,6 +1040,7 @@ async def cb_other(cb: CallbackQuery):
     engine.add_other(st, kind)
     store.log(run_id, cb.from_user.id, "problem", stop=st["name"], inv="—", kind=kind, item=engine.OTHER_ITEM,
               qty=0, cut=0)
+    returns.sync(cb.from_user.id, run_id, run, st, trial=cb.from_user.id in trial_ids())
     store.save(run_id, run)
     await cb.answer("Записано: інший товар. Склад і менеджер розберуться")
     await show(cb, *card(run, i))
@@ -1056,6 +1062,7 @@ async def cb_done(cb: CallbackQuery):
             apply_one(cb.from_user.id, run_id, st, kind, it, qty)
             n += 1
     st["psel"] = {}
+    returns.sync(cb.from_user.id, run_id, run, st, trial=cb.from_user.id in trial_ids())
     store.save(run_id, run)
     await cb.answer(f"Записано позицій: {n}")
     await show(cb, *card(run, i))

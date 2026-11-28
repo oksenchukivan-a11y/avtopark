@@ -1173,3 +1173,88 @@ def test_bot_messages_are_short_and_unfold_by_button():
             assert len(closed) == 1 and closed[0].text == total.text
             assert await tap(btns[0].callback_data, 444) == []                                               # чуже не розгорнути
     asyncio.run(go())
+
+
+def test_warehouse_hears_about_a_return_at_once():
+    """Власник 28.11: відмова, пошкоджене чи «товар не залишив» — складу одразу, а не після каси; виправив — скасування."""
+    from reys import returns
+
+    async def go():
+        async with Drivers() as app:
+            got = []
+
+            async def hook(evt):
+                got.append(evt)
+            returns.ON_RETURN = hook
+            try:
+                store.set_name(333, "Водій Перший")
+                await app.call("assign", id="1c:" + SHEET, to=333)
+                await app.call("start", who=333, id="1c:" + SHEET)
+                items = (await app.call("items", who=333, i=0))[1]["items"]
+                two = [{"ii": x["ii"], "li": x["li"], "qty": 1} for x in items[:2]]
+                assert (await app.call("problem", who=333, i=0, kind="miss", rows=two[:1]))[1]["ok"]     # не вистачає — нічого не їде
+                await daily_drain()
+                assert got == []
+                assert (await app.call("problem", who=333, i=0, kind="refuse", rows=two))[1]["ok"]       # відмова: дві позиції
+                await daily_drain()
+                assert len(got) == 1                                                                     # одна подія на накладну
+                e = got[0]
+                assert (e["kind"], e["driver"], e["client"], e["test"], e["inv_no"]) == ("refuse", "Водій Перший", "Салон А", 0, items[0]["no"])
+                assert e["inv_ref"] and [x["name"] for x in e["items"]] == [items[0]["name"], items[1]["name"]]
+                assert all(x["qty"] == 1 and x["sum"] > 0 for x in e["items"]) and e["id"].split(":")[0].isdigit() and e["run_title"]
+                assert (await app.call("other", who=333, i=0, kind="dmg"))[1]["ok"]                      # «інший товар» пошкоджено
+                await daily_drain()
+                assert len(got) == 2 and got[1]["kind"] == "dmg" and got[1]["inv_ref"] is None and got[1]["items"][0]["qty"] is None
+                await app.call("all", who=333, i=0)                                                      # оплатив решту — нових подій немає
+                await daily_drain()
+                assert len(got) == 2
+                # точку зачинено: товар їде назад увесь; виправив — складу скасування з тим самим номером
+                assert (await app.call("none", who=333, i=1, reason="closed"))[1]["ok"]
+                await daily_drain()
+                back = got[2]
+                assert back["kind"] == "back" and back["note"] == "зачинено" and back["items"] and back["items"][0]["name"].startswith("накладна № ")
+                await app.call("fix", who=333, i=1)
+                await daily_drain()
+                assert (got[3]["kind"], got[3]["id"]) == ("cancel", back["id"]) and len(got) == 4
+                await app.call("none", who=333, i=1, reason="acct")                                      # товар лишив — складу нічого
+                await daily_drain()
+                assert len(got) == 4
+                # склад недоступний — рейс іде далі
+                def boom(evt):
+                    raise RuntimeError("склад не відповідає")
+                returns.ON_RETURN = boom
+                assert (await app.call("none", who=333, i=2, reason="closed"))[1]["ok"]
+                await daily_drain()
+                # навчальний рейс і пробний рейс власника — з позначкою test
+                returns.ON_RETURN = hook
+                await app.call("start", id="demo")
+                await app.call("none", i=0, reason="closed")
+                await daily_drain()
+                assert got[-1]["test"] == 1 and got[-1]["kind"] == "back" and len(got) == 5
+            finally:
+                returns.ON_RETURN = None
+    asyncio.run(go())
+
+
+async def daily_drain():
+    from reys import daily
+    await daily.drain()
+
+
+def test_return_is_reported_from_chat_buttons_too():
+    from reys import returns
+    from test_flow import Tg
+
+    async def go():
+        tg, got = Tg(), []
+        returns.ON_RETURN = got.append                                    # звичайна (не async) функція теж годиться
+        try:
+            await tg.text("/reys")
+            tg.screen = 1001
+            await tg.tap("r:demo")
+            await tg.tap("r:rs:0:closed")
+            await daily_drain()
+            assert [(e["kind"], e["test"]) for e in got] == [("back", 1)]
+        finally:
+            returns.ON_RETURN = None
+    asyncio.run(go())
