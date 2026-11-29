@@ -325,7 +325,11 @@ button.u-chk{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointe
 /* === кінець dyzain.css === */
 /* === клей «Рейсу»: лише розкладка на екрані телефона; вигляд — із набору === */
 html,body{margin:0;background:var(--u-bg)}
-body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
+body{box-sizing:border-box;min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
+body.has-mic{padding-bottom:calc(168px + env(safe-area-inset-bottom,0px))}      /* мікрофон власника не закриває останній рядок */
+.u-has-act .u-fab{width:56px;height:56px;font-size:24px;right:max(10px,env(safe-area-inset-right,0px))}
+.has-mic.u-has-act .u-toast{bottom:calc(164px + env(safe-area-inset-bottom,0px))}      /* підказка — над мікрофоном, а не на ньому */
+#shade{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.4)}
 .u button,.u a{-webkit-tap-highlight-color:transparent}
 .u [hidden]{display:none!important}
 .u-scr{padding:12px 12px 8px}
@@ -348,7 +352,15 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u-duo>div[data-a]{cursor:pointer}.u-duo>.on{box-shadow:inset 0 0 0 3px var(--u-blu)}
 .u-row{width:100%}
 .u-hit{text-align:left;min-width:0}.u-hit>div{min-width:0}
-.u-hit .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-hit .sub{white-space:normal;overflow-wrap:anywhere}
+.u-card.gry{background:var(--u-card)}
+.u-track .tr{left:clamp(0px,calc(var(--p) * 1% - 16px),calc(100% - 72px))}
+.u-nw{white-space:nowrap}
+.u-carln{display:flex;align-items:center;gap:8px;min-width:0}.u-carlns{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.u-togs.fill{flex-wrap:nowrap}.u-togs.fill>.u-tog{flex:1;justify-content:center;padding:0 4px;font-size:15px;white-space:nowrap}
+.u-toast{width:max-content}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .u-btn.primary{background:#0a63d6}:root:not([data-theme="light"]) .u-btn.danger{background:#c9000f}}
+:root[data-theme="dark"] .u-btn.primary{background:#0a63d6}:root[data-theme="dark"] .u-btn.danger{background:#c9000f}
 .u-hit .u-memo{margin:5px 6px 0 0}
 .u-hit>span.v{white-space:nowrap;align-self:start;padding-top:2px}
 .u-chk .t{min-width:0}.u-chk .s{font-weight:800;white-space:nowrap}
@@ -368,6 +380,7 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 <div id="main" class="u-scr"><div class="u-center u-mut">Відкриваю рейс…</div></div>
 <div id="dock" class="u-act" hidden></div>
 <div id="sheet"></div>
+<div id="shade" data-a="noteclose" hidden></div>
 <div id="toast" class="u-toast" hidden></div>
 <button id="mic" class="u-fab" data-a="note" aria-label="Надиктувати правку" hidden>🎤</button>
 <div id="note" class="u-sheet" hidden>
@@ -394,6 +407,8 @@ function plural(n, one, few, many){
   if (d === 1 && h !== 11) return one;
   return d >= 2 && d <= 4 && !(h >= 12 && h <= 14) ? few : many;
 }
+function micShow(on){ $("mic").hidden = !on; document.body.classList.toggle("has-mic", !!on); }
+function noteShow(on){ $("note").hidden = !on; $("shade").hidden = !on; }
 function toast(t){ const e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 2200); }
 function buzz(kind){ try { tg && tg.HapticFeedback && (kind ? tg.HapticFeedback.notificationOccurred(kind) : tg.HapticFeedback.impactOccurred("light")); } catch(e){} }
 
@@ -405,7 +420,7 @@ async function api(act, args){
     const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act, args:Object.assign({f:S.f}, args || {})})});
     const j = await r.json();
     if (j.firm) S.f = j.firm;
-    if (j.cfg) { S.cfg = j.cfg; $("mic").hidden = !j.cfg.admin || !$("note").hidden; }
+    if (j.cfg) { S.cfg = j.cfg; micShow(j.cfg.admin && $("note").hidden); }
     if ("run" in j) S.run = j.run;
     if (j.menu) S.menu = j.menu;
     if (j.shut) { S.shut = j.msg; S.run = null; S.scr = "shut"; render(); return null; }
@@ -500,7 +515,7 @@ async function recStart(){     // true — запис пішов; false — мі
     if (s >= 115) A.notesend();                                    // довше двох хвилин не пишемо — надсилаємо, що є
   };
   REC.tick = setInterval(show, 500); show();
-  recPanel(true); $("note").hidden = false; $("mic").classList.add("rec"); buzz();
+  recPanel(true); noteShow(true); $("mic").classList.add("rec"); buzz();
   return true;
 }
 function recStop(drop){        // зупиняє запис і повертає звук (або null, якщо скасовано)
@@ -555,8 +570,8 @@ function vMenu(){
     if (m.firms && m.firms.length > 1) h += `<button class="u-btn left" data-a="go" data-to="list"><span><b>Продовжити рейс</b><br><span class="u-sub" style="font-weight:500">${esc(S.run.title)}</span></span></button>`;
     const marked = S.run.stops.some(x => x.status) || S.run.expenses.length > 0 || S.run.stops.some(x => x.probs.length);
     h += marked
-      ? `<div class="u-card red"><b>У рейсі «${esc(S.run.title)}» вже є відмітки.</b><div>Відкриєш іншу путівку — ці відмітки пропадуть. Щоб їх зберегти, натисни «← Назад» і здай касу.</div></div>`
-      : `<div class="u-card"><b>Зараз відкрито: ${esc(S.run.title)}.</b><div>У ньому ще нічого не відмічено. Відкриєш іншу путівку — ця просто закриється, нічого не пропаде. Передумав — «← Назад».</div></div>`;
+      ? `<div class="u-card red"><b>У рейсі «${esc(S.run.title)}» вже є відмітки.</b><div>Відкриєш іншу путівку — ці відмітки пропадуть. Щоб їх зберегти, натисни <span class="u-nw">«← Назад»</span> і здай касу.</div></div>`
+      : `<div class="u-card"><b>Зараз відкрито: ${esc(S.run.title)}.</b><div>У ньому ще нічого не відмічено. Відкриєш іншу путівку — ця просто закриється, нічого не пропаде. Передумав — <span class="u-nw">«← Назад»</span>.</div></div>`;
   }
   if (m.note) h += `<div class="u-card">${esc(m.note)}</div>`;
   if (m.sheets.length) h += `<div class="u-mut">Яку путівку відкрити?</div>`;
@@ -647,10 +662,9 @@ function rowHtml(st){          // смужка зліва — світлофор
   if (st.free && st.due > 0) sub.push(`<span class="u-chip soft org">без оплати</span>`);   // на папері це червона ручка; якщо боргу немає, позначка вже стоїть праворуч
   if (st.flags.length) sub.push("❗ " + esc(st.flags.join(", ")));
   (st.tails || []).forEach(t => sub.push(`<span class="u-chip soft blu">${esc(t)}</span>`));    // не з путівки: перенесено, після друку, терміново
-  if (st.addr) sub.push(esc(st.addr));
   const right = st.free && st.due <= 0 ? `<span class="u-chip soft org">без оплати</span>` : money(st.due);
   return `<div class="u-row"><i class="st ${st.debt > 0 ? "red" : "blu"}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div><div class="nm">${esc(st.name)}</div><div class="sub">${sub.join(" · ")}</div>${(st.comments || []).map(c => `<span class="u-memo">💬 ${esc(c)}</span>`).join("")}</div>
+    <div><div class="nm">${esc(st.name)}</div>${sub.length ? `<div class="sub">${sub.join(" · ")}</div>` : ""}${st.addr ? `<div class="sub">${esc(st.addr)}</div>` : ""}${(st.comments || []).map(c => `<span class="u-memo">💬 ${esc(c)}</span>`).join("")}</div>
     <span class="v u-num">${right}</span></button>${callBtn(st)}</div>`;
 }
 function doneRow(st){          // зелений — забрав усе, помаранчевий — чекаємо грошей, сірий — без оплати, червоний — не забрав
@@ -678,7 +692,7 @@ function vList(){
     <div class="u-tile grn"><span class="l">💵 Зібрано</span><span class="v">${money(t.cash)}</span></div></div></div>`;
   if (r.demo && todo.length) h += `<button class="u-btn left" data-a="skip"><span>⏩ Одразу до каси<br><span class="u-sub" style="font-weight:500">навчальний рейс: відмітити решту точок одним дотиком</span></span></button>`;
   todo.forEach(s => h += rowHtml(s));
-  if (!todo.length) h += `<div class="u-card grn">🟢 Можна здавати касу</div>`;
+  if (!todo.length) h += `<div class="u-card grn"><div>🟢 Можна здавати касу</div></div>`;
   if (done.length) h += fold("done", "Відмічено", done.length, done.map(doneRow).join(""));
   if (debt.length) h += fold("debt", "🔴 Борги поруч", debt.length, debt.map(rowHtml).join(""));
   if (skip.length) {
@@ -690,7 +704,11 @@ function vList(){
 function vCard(){
   const r = S.run, st = stop(), pos = r.order.indexOf(st.i);
   let h = pos >= 0 ? `<div class="u-sub">Точка ${pos + 1} з ${r.order.length}</div><div class="u-pbar blu pos"><i style="width:${100 * (pos + 1) / r.order.length}%"></i></div>` : `<div class="u-sub">Борг без доставки</div>`;
-  h += st.free && st.due <= 0 ? `<div class="u-big"><span class="u-chip soft org">Без оплати</span></div><div class="u-mut">так написав менеджер</div>` : `<div class="u-big">${money(st.due)}</div><div class="u-mut">💰 до збору</div>`;
+  const ss = st.status;       // угорі — головне про точку: скільки зібрати, а після відмітки — що вийшло
+  if (ss && ss.cash > 0) h += `<div class="u-big u-grn">${money(ss.cash)}</div><div class="u-mut">✅ забрав${ss.cash < st.due - 0.005 ? " з " + money(st.due) : ""}</div>`;
+  else if (ss && st.due > 0 && ss.kind !== "given") h += `<div class="u-big u-red">${money(st.due)}</div><div class="u-mut">🚫 не забрав · ${esc(ss.text)}</div>`;
+  else if (st.free && st.due <= 0 || ss) h += `<div class="u-big u-org">Без оплати</div><div class="u-mut">${st.free ? "так написав менеджер" : esc(ss.text)}</div>`;
+  else h += `<div class="u-big">${money(st.due)}</div><div class="u-mut">💰 до збору</div>`;
   h += `<div class="u-card"><b class="u-ttl">📍 ${esc(st.name.toUpperCase())}</b>${st.addr ? `<div>${esc(st.addr)}</div>` : ""}
     ${st.comments.map(c => `<div>💬 «${esc(c)}»</div>`).join("")}
     ${st.flags.length ? `<div class="u-red"><b>❗ ${esc(st.flags.join(", "))}</b></div>` : ""}
@@ -703,8 +721,8 @@ function vCard(){
   if (st.wait.length) h += `<div class="u-card gry"><b class="u-ttl">⏸ Не їде сьогодні</b>${st.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}</div>`;
   if (st.debts.length) h += `<div class="u-card red"><div class="u-kv"><b>🔴 Борг</b><b>${money(st.debt)}</b></div>
     ${st.debts.map(d => `<div class="u-kv"><span>${esc(d.name)}${d.who ? ` · <span class="u-mut">${esc(d.who)}</span>` : ""}</span><b>${money(d.sum)}</b></div>`).join("")}</div>`;
-  else if (st.over > 0) h += `<div class="u-card grn">🟢 У клієнта переплата ${money(st.over)}</div>`;
-  else h += `<div class="u-card grn">🟢 Боргу немає</div>`;
+  else if (st.over > 0) h += `<div class="u-card grn"><div>🟢 У клієнта переплата ${money(st.over)}</div></div>`;
+  else h += `<div class="u-card grn"><div>🟢 Боргу немає</div></div>`;
   const dock = [["back", "← Назад", "list"]];
   if (st.status) {
     const s = st.status;
@@ -736,8 +754,9 @@ function pickParts(){
     h += `<div class="u-card">${alloc(st, typed).map(a => `<div class="u-kv"><span>${a.paid >= a.of - 0.005 ? "🟢" : a.paid > 0 ? "🟡" : "🔴"} ${esc(a.name)}</span><b>${money(a.paid)}${a.paid < a.of - 0.005 ? " з " + money(a.of) : ""}</b></div>`).join("")}</div>`;
     if (typed > st.due + 0.005) h += `<div class="u-mut">Більше, ніж треба, на ${money(typed - st.due)}. Решту не записую.</div>`;
   } else {
-    h += `<div class="u-sub">Або познач накладні, за які дали гроші</div>`;
+    h += `<div class="u-sub">Або познач накладні, за які дали гроші</div><div class="u-pay">`;
     st.pay.forEach(p => h += `<button class="u-chk${S.sel.includes(p.k) ? " on" : ""}" data-a="tick" data-k="${p.k}"><span class="bx">${S.sel.includes(p.k) ? "✓" : ""}</span><span class="t">${esc(p.name)}</span><span class="s">${money(p.sum)}</span></button>`);
+    h += `</div>`;
   }
   return {total, body:h, dock:[["back", "← Назад", "card"], [total > 0 ? "go" : "go off", `💵 Записати<br>${money(total)}`, "savepick"]]};
 }
@@ -780,7 +799,7 @@ function vItems(){              // рішення власника 26.11: пов
   its.forEach((x, n) => { const on = ps[n] !== undefined;      // один дотик — уся кількість; олівець — не всі штуки
     if (x.ii !== last && (invs.length > 1 || x.mgr)) { last = x.ii;      // чия накладна — тому й дзвонити
       h += `<div class="u-sub">№ ${esc(x.no)}</div><div class="u-tiles">${mgrBtns(st, [x.mgr])}</div>`; }
-    h += `<div class="u-pair"><button class="u-chk${on ? " on" : ""}" data-a="item" data-n="${n}"><span class="bx">${on ? "✓" : ""}</span><span class="t">${esc(x.name)}<div class="u-sub">${on ? `${ps[n]} з ${x.qty} шт` : `${x.qty} шт`} · ${money(x.price)}</div></span></button>${x.qty > 1 ? `<button class="u-btn secondary sq" data-a="pqty" data-n="${n}">✏️</button>` : ""}</div>`; });
+    h += `<div class="u-pair"><button class="u-chk${on ? " on" : ""}" data-a="item" data-n="${n}"><span class="bx">${on ? "✓" : ""}</span><span class="t">${esc(x.name)}<div class="u-sub">${on ? `${ps[n]} з ${x.qty} шт` : `${x.qty} шт`} · ${money(x.price)}</div></span></button>${x.qty > 1 ? `<button class="u-btn secondary sq" data-a="pqty" data-n="${n}">✏️</button>` : `<span class="u-btn sq" style="visibility:hidden"></span>`}</div>`; });
   if (!its.length) h += `<div class="u-card">Позицій немає.</div>`;
   if (S.run.other_kinds.includes(S.kind)) h += `<button class="u-btn secondary wide" data-a="pother">❓ Інший товар — розберуться на складі</button>`;
   const ks = Object.keys(ps), sum = ks.reduce((a, n) => a + ps[n] * its[n].price, 0);
@@ -798,12 +817,13 @@ function vQty(){
 function vExpense(){
   const r = S.run, kinds = ["Нова пошта", "Пальне", "Інше"];
   let h = `<div class="u-h2">💸 Витрата з каси рейсу</div><div class="u-mut">Що оплатив із зібраних грошей</div>
-    <div class="u-togs">${kinds.map(k => `<button class="u-tog${S.exp === k ? " on" : ""}" data-a="exp" data-k="${k}">${k}</button>`).join("")}</div>
+    <div class="u-togs fill">${kinds.map(k => `<button class="u-tog${S.exp === k ? " on" : ""}" data-a="exp" data-k="${k}">${k}</button>`).join("")}</div>
     <div class="u-inp"><div class="box"><input id="sum" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.sum)}"><span class="un">₴</span></div></div>`;
   if (r.expenses.length) h += `<div class="u-card"><b class="u-ttl">Уже записано</b>${r.expenses.map((x, k) => `<div class="u-kv"><span>${esc(x.kind)}</span><b>${money(x.sum)} <span class="u-link" role="button" data-a="expdel" data-k="${k}">✕</span></b></div>`).join("")}</div>`;
   return [h, [["back", "← Назад", "list"], ["go", "Записати", "saveexp"]]];
 }
 function carName(code){ const v = (S.cfg.vehicles || []).find(x => x.code === code); return v ? v.name : code; }
+function carParts(name){ const m = String(name).match(/^(.*\S)\s+\(?([A-ZА-ЯІЇЄ]{2}\s?\d{4}\s?[A-ZА-ЯІЇЄ]{2})\)?$/); return m ? [m[1], m[2]] : [name, ""]; }      // номерний знак — окремим рядком
 const carSrc = v => "img/" + v.img + ".webp";
 function carMini(code){         // маленька картинка саме цього авто — на кнопці «змінити авто» й у звіті за день
   const v = (S.cfg.vehicles || []).find(x => x.code === code);
@@ -866,7 +886,7 @@ function vDay(){               // те, що раніше було вечірн�
       <div><div class="u-sub">📤 Відправив</div><div class="u-inp"><div class="box"><input id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div></div></div>
       <div><div class="u-sub">📥 Отримав</div><div class="u-inp"><div class="box"><input id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div></div>
       <div class="u-sub">Ще поїдеш на пошту після каси? Здавай зараз, а пошту допишеш потім — кнопка буде в меню до кінця дня.</div></div>
-    <div class="u-card" id="c-car"><div class="u-head"><b>${cars.map(c => carMini(c) + " " + esc(carName(c))).join(", ")}</b><span class="u-link" data-a="vehfromday" role="button">змінити</span></div>
+    <div class="u-card" id="c-car"><div class="u-head"><div class="u-carlns">${cars.map(c => { const [nm, no] = carParts(carName(c)); return `<div class="u-carln">${carMini(c)}<div><b>${esc(nm)}</b>${no ? `<div class="u-sub">${esc(no)}</div>` : ""}</div></div>`; }).join("")}</div><span class="u-link" data-a="vehfromday" role="button">змінити</span></div>
       <div class="u-tiles"><button class="u-btn wide ${d.ok === true ? "ok" : "secondary"}" data-a="dayok" data-v="1"><span>✅ В порядку</span></button>
       <button class="u-btn wide ${d.ok === false ? "danger" : "secondary"}" data-a="dayok" data-v="0"><span>⚠️ Пошкодження</span></button></div>`;
   if (d.ok === false) {
@@ -894,15 +914,19 @@ function vClose(){
   const r = S.run, t = r.totals;
   let h = `<div class="u-h2">🏁 Здача каси</div><div class="u-big">${money(t.hand)}</div><div class="u-mut">💰 до здачі</div>
     <div class="u-card"><div class="u-kv"><span>💵 Готівка · ${t.paid_stops} ${plural(t.paid_stops, "точка", "точки", "точок")}</span><b>${money(t.cash)}</b></div>
-    ${r.expenses.map(x => `<div class="u-kv"><span>− ${esc(x.kind)}</span><b>${money(x.sum)}</b></div>`).join("")}</div>
-    <div class="u-card"><div class="u-kv"><span>🔴 Не забрано</span><b>${money(t.unpaid)}</b></div>
-    ${Object.keys(t.why).map(k => `<div class="u-kv"><span class="u-mut">${esc(k)}</span><b>${t.why[k]}</b></div>`).join("")}
-    <div class="u-kv"><span>📦 Товар повернувся</span><b>${t.back}</b></div><div class="u-kv"><span>⚠️ Проблеми з товаром</span><b>${t.probs}</b></div></div>`;
-  if (t.left) { h += `<div class="u-card red"><b>Ще ${t.left} ${plural(t.left, "точка", "точки", "точок")} без відмітки.</b> Касу здати не можна.</div>`; return [h, [["back wide", "← До списку", "list"]]]; }
+    ${r.expenses.map(x => `<div class="u-kv"><span>${esc(x.kind)}</span><b class="u-red">−${money(x.sum)}</b></div>`).join("")}</div>`;
+  const rows = [];            // нульові рядки не показуємо; кількість — з одиницями
+  if (t.unpaid > 0.005) rows.push(`<div class="u-kv"><span>🔴 Не забрано</span><b>${money(t.unpaid)}</b></div>`);
+  Object.keys(t.why).forEach(k => rows.push(`<div class="u-kv"><span class="u-mut">${esc(k)}</span><b>${t.why[k]} ${plural(t.why[k], "точка", "точки", "точок")}</b></div>`));
+  if (t.back) rows.push(`<div class="u-kv"><span>📦 Товар повернувся</span><b>${t.back} ${plural(t.back, "точка", "точки", "точок")}</b></div>`);
+  if (t.probs) rows.push(`<div class="u-kv"><span>⚠️ Проблеми з товаром</span><b>${t.probs} ${plural(t.probs, "позиція", "позиції", "позицій")}</b></div>`);
+  if (rows.length) h += `<div class="u-card">${rows.join("")}</div>`;
+  else if (!t.left) h += `<div class="u-card grn"><div>🟢 Усе забрано, повернень немає</div></div>`;
+  if (t.left) { h += `<div class="u-card red"><div><b>Ще ${t.left} ${plural(t.left, "точка", "точки", "точок")} без відмітки.</b> Касу здати не можна.</div></div>`; return [h, [["back wide", "← До списку", "list"]]]; }
   const ask = r.day_report || "ask";     // звіт за день — один на день: у другому маршруті вдруге не питаємо
   if (S.cfg.daily && ask === "ask") return [h, [["back", "← Назад", "list"], ["go", "Далі: звіт за день →", "today"]]];
   if (S.cfg.daily && ask === "done") return [h, [["back", "← Назад", "list"], ["go", "Далі: ящики цього рейсу →", "today"]]];
-  if (S.cfg.daily) h += `<div class="u-card gry">Звіт за день (ящики, пошта, стан авто) заповниш один раз — коли здаватимеш касу другого маршруту.</div>`;
+  if (S.cfg.daily) h += `<div class="u-card gry"><div>Звіт за день (ящики, пошта, стан авто) заповниш один раз — коли здаватимеш касу другого маршруту.</div></div>`;
   return [h, [["back", "← Назад", "list"], ["go", `🏁 Здаю касу<br>${money(t.hand)}`, "hand"]]];
 }
 function vDone(){
@@ -1045,13 +1069,13 @@ const A = {
     if (REC.on) return A.notesend();
     $("notewhere").textContent = "Правка до екрана: " + whereNow();
     if (await recStart()) return;
-    recPanel(false); $("note").hidden = false; $("mic").hidden = true; $("notetext").focus();
+    recPanel(false); noteShow(true); micShow(false); $("notetext").focus();
   },
-  noteclose: () => { recStop(true); $("note").hidden = true; $("mic").hidden = !S.cfg.admin; },
+  noteclose: () => { recStop(true); noteShow(false); micShow(S.cfg.admin); },
   notesend: async () => {
     if (REC.on) {
       const blob = await recStop(false), screen = whereNow();
-      $("note").hidden = true;
+      noteShow(false);
       if (!blob || blob.size < 800) return toast("Нічого не записалось. Спробуй ще раз.");
       if (await sendVoice(blob, screen)) { toast("🎤 Записав правку"); buzz("success"); } else { toast("Не надіслалось. Спробуй ще раз."); buzz("error"); }
       return;
@@ -1059,7 +1083,7 @@ const A = {
     const text = $("notetext").value.trim();
     if (text.length < 2) return toast("Напиши або надиктуй, що змінити");
     const j = await api("note", {text, screen: whereNow()});
-    if (j) { $("notetext").value = ""; $("note").hidden = true; $("mic").hidden = !S.cfg.admin; toast("Записав"); buzz("success"); }
+    if (j) { $("notetext").value = ""; noteShow(false); micShow(S.cfg.admin); toast("Записав"); buzz("success"); }
   },
 };
 document.addEventListener("toggle", ev => { const d = ev.target; if (d.matches && d.matches("details.u-fold")) S.open[d.dataset.k] = d.open; }, true);
