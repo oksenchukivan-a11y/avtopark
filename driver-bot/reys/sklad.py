@@ -18,7 +18,7 @@ from . import build, onec, tail
 from .tags import delivery_date, short_comment, tags_of
 
 log = logging.getLogger("reys")
-ROUTE_URL = "http://127.0.0.1:8098/internal/route"
+ROUTE_URL = "http://127.0.0.1:8189/internal/route"
 TTL = 120                    # секунд тримаємо зібрану пропозицію: збирати її — це десятки запитів до 1С
 MADE: dict = {}              # (фірма, день) → (коли, пропозиція)
 SEEN: dict = {}              # (фірма, день) → (коли, погоджене чи None)
@@ -56,7 +56,7 @@ async def proposal(day: date):
             city_print = max(city_print or printed, printed)
         for st in run["stops"]:
             have |= {i["ref"] for i in st["inv"]}
-            stops.append({"key": st["key"], "name": st["name"], "addr": st.get("addr", ""), "manager": st.get("manager", ""),
+            stops.append({"key": st["key"], "client_ref": st["key"], "name": st["name"], "addr": st.get("addr", ""), "manager": st.get("manager", ""),
                           "inv": [_inv(i) for i in st["inv"]], "debt": st.get("sheet_debt", 0.0), "debts": st.get("debts"),
                           "why": "debt" if st.get("where") == "debt" else "route", "sheet": s["Ref_Key"]})
     extra = [dict(it, why="moved") for it in tail.waits_for(day) if it["ref"] not in have]
@@ -70,7 +70,7 @@ async def proposal(day: date):
         log.warning("reys: пропозиція складу — накладні після друку не прочитано: %s", e)
     by = {}
     for it in extra:
-        st = by.setdefault(it["key"], {"key": it["key"], "name": it["name"], "addr": it.get("addr", ""),
+        st = by.setdefault(it["key"], {"key": it["key"], "client_ref": it["key"], "name": it["name"], "addr": it.get("addr", ""),
                                        "manager": it.get("manager", ""), "inv": [], "debt": 0.0, "debts": None,
                                        "why": it["why"], "sheet": ""})
         st["inv"].append(dict(_inv(it), why=it["why"], **{"from": it.get("tail_from", "")}))

@@ -42,7 +42,8 @@ def test_proposal_says_why_each_invoice_is_in_the_day():
             got = {s["name"]: (s["why"], [(i["ref"], i.get("why", "")) for i in s["inv"]]) for s in wed["stops"]}
             assert got == {"Салон Три": ("route", [("i8", "")]),
                            "Салон Один": ("moved", [("i1", "moved"), ("i10", "after_print")])}   # перенесена на середу + після друку
-            assert all(set(s) >= {"key", "name", "addr", "manager", "inv", "debts", "why"} for s in wed["stops"])
+            assert all(set(s) >= {"key", "client_ref", "name", "addr", "manager", "inv", "debts", "why"} for s in wed["stops"])
+            assert {s["client_ref"] for s in wed["stops"]} == {"c1", "c3"}                  # ключ клієнта з бази фірми — як просив склад
             assert set(wed["stops"][0]["inv"][0]) >= {"ref", "no", "sum", "date", "tags", "comment", "deliver"}
     asyncio.run(go())
 
