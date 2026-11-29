@@ -852,8 +852,12 @@ function newDay(){ const p = S.run.post || {}; return {boxes:"", sent: p.sent ? 
 function vDay(){               // те, що раніше було вечірньою анкетою: ящики, пошта, стан авто
   if (!S.day) S.day = newDay();
   const d = S.day, cars = S.run.vehicles || [];
+  if (S.run.day_report === "done")       // звіт дня вже здано в іншому рейсі — тут лише ящики цього (за них платять)
+    return [`<div class="u-h2">📦 Ящики цього рейсу</div><div class="u-mut">Звіт за день сьогодні вже здано. Допиши тільки ящики цього рейсу.</div>
+      <div class="u-card" id="c-boxes"><b class="u-ttl">📦 Скільки ящиків у цьому рейсі?</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div></div>`,
+      [["back", "← Назад", "close"], [dayNeed() ? "go soft" : "go", `🏁 Здаю касу<br>${money(S.run.totals.hand)}`, "hand"]]];
   let h = `<div class="u-h2">📋 Звіт за день</div><div class="u-mut">Точки, кілометри й штуки порахуються самі</div>
-    <div class="u-card" id="c-boxes"><b class="u-ttl">📦 Скільки ящиків розвіз?</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div></div>
+    <div class="u-card" id="c-boxes"><b class="u-ttl">📦 ${S.run.day_wide ? "Скільки ящиків розвіз за день — по обох маршрутах?" : "Скільки ящиків розвіз?"}</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div></div>
     <div class="u-card"><b class="u-ttl">${NP} Пошта: перевір</b><div class="u-tiles">
       <div><div class="u-sub">📤 Відправив</div><div class="u-inp"><div class="box"><input id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div></div></div>
       <div><div class="u-sub">📥 Отримав</div><div class="u-inp"><div class="box"><input id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div></div>
@@ -871,6 +875,7 @@ function vDay(){               // те, що раніше було вечірн�
 function dayNeed(){            // чого ще бракує у звіті за день: [що сказати, яку картку підсвітити] або null
   const d = S.day, cars = S.run.vehicles || [];
   if (d.boxes === "") return ["Впиши, скільки ящиків розвіз", "c-boxes"];
+  if (S.run.day_report === "done") return null;      // звіт дня вже здано — тут лише ящики цього рейсу
   if (d.ok === null) return ["Познач: авто в порядку чи є пошкодження", "c-car"];
   if (!d.ok && cars.length > 1 && !d.car) return ["Вибери, яке авто пошкоджено", "c-car"];
   if (!d.ok && d.desc.trim().length < 3) return ["Опиши пошкодження кількома словами", "c-car"];
@@ -890,7 +895,10 @@ function vClose(){
     ${Object.keys(t.why).map(k => `<div class="u-kv"><span class="u-mut">${esc(k)}</span><b>${t.why[k]}</b></div>`).join("")}
     <div class="u-kv"><span>📦 Товар повернувся</span><b>${t.back}</b></div><div class="u-kv"><span>⚠️ Проблеми з товаром</span><b>${t.probs}</b></div></div>`;
   if (t.left) { h += `<div class="u-card red"><b>Ще ${t.left} ${plural(t.left, "точка", "точки", "точок")} без відмітки.</b> Касу здати не можна.</div>`; return [h, [["back wide", "← До списку", "list"]]]; }
-  if (S.cfg.daily) return [h, [["back", "← Назад", "list"], ["go", "Далі: звіт за день →", "today"]]];
+  const ask = r.day_report || "ask";     // звіт за день — один на день: у другому маршруті вдруге не питаємо
+  if (S.cfg.daily && ask === "ask") return [h, [["back", "← Назад", "list"], ["go", "Далі: звіт за день →", "today"]]];
+  if (S.cfg.daily && ask === "done") return [h, [["back", "← Назад", "list"], ["go", "Далі: ящики цього рейсу →", "today"]]];
+  if (S.cfg.daily) h += `<div class="u-card gry">Звіт за день (ящики, пошта, стан авто) заповниш один раз — коли здаватимеш касу другого маршруту.</div>`;
   return [h, [["back", "← Назад", "list"], ["go", `🏁 Здаю касу<br>${money(t.hand)}`, "hand"]]];
 }
 function vDone(){

@@ -167,6 +167,50 @@ def check(run, d):
     return dict(out, ok=False, damage_vehicle=car, damage_desc=desc)
 
 
+def reported(tg_id, day) -> bool:
+    """Чи здано сьогодні повний «Звіт за день» (у будь-якому рейсі цієї людини чи її екіпажу)."""
+    with store.db() as c:
+        return bool(c.execute("SELECT 1 FROM reys_daily WHERE tg_id=? AND day=? AND COALESCE(test, 0)=0 AND src='reys' LIMIT 1",
+                              (tg_id, str(day or ""))).fetchone())
+
+
+def need(tg_id, run, trial=False) -> str:
+    """Звіт за день — один на день на водія, а не в кожному рейсі (два склади — два рейси). Відповідь для здачі каси:
+    'ask' — питаємо зараз; 'later' — у людини ще відкритий рейс іншої фірми, спитаємо там; 'done' — сьогодні вже здано.
+    Навчальний і пробний рейс анкету показує завжди — на ній вчаться."""
+    if run.get("demo") or run.get("snap") or trial:
+        return "ask"
+    if reported(tg_id, run.get("day")):
+        return "done"
+    return "later" if store.other_open(tg_id) else "ask"
+
+
+def light(run, d=None, add=False):
+    """Рейс, у якому повний звіт за день не питали. 'later' — у рядок ідуть лише авто й пошта цього рейсу, ящики водій
+    назве у повному звіті дня. 'done' (add) — звіт дня вже здано раніше, тож питаємо тільки ящики цього рейсу:
+    за ящики платять, губити їх не можна. Кидає ValueError з текстом для водія."""
+    post = run.get("post") or {}
+    boxes = 0
+    if add:
+        if not isinstance(d, dict) or d.get("boxes") in (None, ""):
+            raise ValueError("Скільки ящиків у цьому рейсі?")
+        boxes = _count(d.get("boxes"), "Ящики", 3000)
+    return {"boxes": boxes, "sent": post.get("sent", 0), "received": post.get("received", 0), "ok": True,
+            "damage_vehicle": "", "damage_desc": "", "part": "add" if add else "later"}
+
+
+def cars_today(tg_id, day):
+    """Авто, які людина сьогодні вже назвала в іншому рейсі, — щоб у другому маршруті не питати вдруге."""
+    for _, other in store.other_open(tg_id):
+        cars = [c for c in other.get("vehicles") or [] if c in VEHICLES]
+        if cars:
+            return cars
+    with store.db() as c:
+        r = c.execute("SELECT vehicle FROM reys_daily WHERE tg_id=? AND day=? AND COALESCE(test, 0)=0 AND vehicle<>'' "
+                      "ORDER BY closed_at DESC LIMIT 1", (tg_id, str(day or ""))).fetchone()
+    return [c for c in (r["vehicle"].split(",") if r else []) if c in VEHICLES]
+
+
 def write(run_id, run, team, test):
     """Рядок на кожного з екіпажу. Швидко й без мережі — штуки та кілометри дописуються слідом (enrich)."""
     d, share = run["daily"], round(1 / len(team), 4)
@@ -184,10 +228,10 @@ def write(run_id, run, team, test):
             vehicle=",".join(run.get("vehicles") or []), boxes=round(d["boxes"] * share, 2),
             points=round(points * share, 2), pieces=None, boxes_received=round(d["received"] * share, 2),
             boxes_sent=round(d["sent"] * share, 2),
-            vehicle_ok=1 if d["ok"] else 0, damage_vehicle=d["damage_vehicle"], damage_desc=d["damage_desc"],
+            vehicle_ok=None if d.get("part") else (1 if d["ok"] else 0), damage_vehicle=d["damage_vehicle"], damage_desc=d["damage_desc"],
             damage_photo=None, hours_fact=hours, km=None, km_detail=None, share=share, km_owner=1 if n == 0 else 0,
             full_boxes=d["boxes"], full_points=points, full_pieces=None, started_at=started, closed_at=closed,
-            test=1 if test else 0, src="reys", sent=0, sent_mode=None,
+            test=1 if test else 0, src={"add": "reys-add", "later": "reys-part"}.get(d.get("part"), "reys"), sent=0, sent_mode=None,
             vehicle_log=json.dumps(run.get("vehicle_log") or [], ensure_ascii=False), ts=store.now()))
     with store.db() as c:
         c.executemany(f"INSERT OR REPLACE INTO reys_daily({', '.join(FIELDS)}) VALUES({', '.join('?' * len(FIELDS))})",
@@ -235,7 +279,7 @@ async def enrich(run_id, run):
         log.warning("reys: штуки з 1С не взято: %s", e)
         n = None
     km = None
-    if KM_FOR and run.get("vehicles"):
+    if KM_FOR and run.get("vehicles") and not (run.get("daily") or {}).get("part"):     # пробіг дня — один раз, у повному звіті
         try:
             km = await _call(KM_FOR, list(run["vehicles"]), run.get("day", ""))
         except Exception as e:

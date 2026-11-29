@@ -1205,6 +1205,64 @@ def test_two_firms_two_runs_and_separate_cash():
     asyncio.run(go())
 
 
+def test_day_report_once_a_day_across_two_firms():
+    """Логістика 29.11: «Звіт за день» — один на день на водія. Поки відкритий рейс другої фірми — не питаємо;
+    питаємо на останньому; якщо звіт дня вже здано, у наступному рейсі — тільки ящики (за них платять)."""
+    BK = "bbbbbbbb-1111-2222-3333-444444444444"
+    from reys import daily
+    async def go():
+        async with Drivers() as app:
+            os.environ["REYS_1C_URL_BK"] = "http://stub-bk"
+            daily.VEHICLES = dict(CARS)
+            pk_sheets = handlers.list_sheets
+            async def sheets(day):
+                return [{"Ref_Key": BK, "Number": "б0008056", "Date": "2026-11-26T13:30:00"}] if web.onec.firm() == "bk" else await pk_sheets(day)
+            handlers.list_sheets = sheets
+            web.SHEETS.clear()
+            try:
+                await app.call("assign", id="1c:" + SHEET, to=333)
+                await app.call("assign", id="1c:" + OTHER, to=333)
+                await app.call("assign", f="bk", id="1c:" + BK, to=333)
+                j = (await app.call("start", who=333, id="1c:" + SHEET))[1]
+                assert j["run"]["vehicles"] == [] and j["run"]["day_report"] == "ask" and j["run"]["day_wide"] is False
+                await app.call("vehicle", who=333, codes=["AA1111AA"])
+                await app.call("post", who=333, sent=1, received=2)
+                jb = (await app.call("start", who=333, f="bk", id="1c:" + BK))[1]
+                assert jb["run"]["vehicles"] == ["AA1111AA"] and jb["run"]["day_report"] == "later"   # авто вдруге не питаємо
+                assert (await app.call("state", who=333))[1]["run"]["day_report"] == "later"        # і в Профі теж: є ще рейс Белки
+                await mark_all(app, 333)
+                d = (await app.call("close", who=333))[1]                              # Проф: каса без анкети
+                assert d["ok"]
+                for st in (await app.call("state", who=333, f="bk"))[1]["run"]["stops"]:
+                    if st["where"] == "route" and not st["status"]:
+                        await app.call("all" if st["due"] > 0 else "given", who=333, f="bk", i=st["i"])
+                jb = (await app.call("state", who=333, f="bk"))[1]["run"]
+                assert jb["day_report"] == "ask" and jb["day_wide"] is True              # останній рейс дня — питаємо за весь день
+                assert not (await app.call("close", who=333, f="bk"))[1]["ok"]           # без анкети — ні
+                assert (await app.call("close", who=333, f="bk", daily={"boxes": 20, "ok": True}))[1]["ok"]
+                await daily.drain()
+                rows = {r["run_id"]: r for r in daily.rows(day=handlers.today())}
+                assert [(r["src"], r["boxes"], r["boxes_sent"], r["boxes_received"], r["vehicle"], r["vehicle_ok"]) for r in rows.values()] == \
+                    [("reys-part", 0, 1, 2, "AA1111AA", None), ("reys", 20, 0, 0, "AA1111AA", 1)]
+                assert rows[1]["km"] is None                                             # пробіг дня — один раз, у повному звіті
+                # третій рейс того ж дня: звіт дня вже здано — тільки ящики цього рейсу
+                j3 = (await app.call("start", who=333, id="1c:" + OTHER))[1]["run"]
+                assert j3["day_report"] == "done" and j3["vehicles"] == ["AA1111AA"]
+                await mark_all(app, 333)
+                assert not (await app.call("close", who=333))[1]["ok"]
+                assert (await app.call("close", who=333, daily={"boxes": 6}))[1]["ok"]
+                await daily.drain()
+                last = daily.rows(run_id=3)[0]
+                assert (last["src"], last["boxes"], last["vehicle_ok"]) == ("reys-add", 6, None)
+                assert sum(r["boxes"] for r in daily.rows(day=handlers.today())) == 26       # ящики дня не загубились
+            finally:
+                handlers.list_sheets = pk_sheets
+                os.environ.pop("REYS_1C_URL_BK", None)
+                daily.VEHICLES = {}
+                web.SHEETS.clear()
+    asyncio.run(go())
+
+
 def test_rating_is_a_separate_screen_shared_by_all():
     """Власник 29.11: рейтинг — окрема кнопка, не частина маршруту; один спільний період для всіх і місяць поруч;
     імена й числа бачать усі з «Рейсу». Немає таблиці або вона не тієї форми — рейтингу просто немає."""

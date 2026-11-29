@@ -112,6 +112,17 @@ def open_run(tg_id):
     return None, None
 
 
+def other_open(tg_id):
+    """Справжні відкриті рейси цієї людини в інших фірмах (свої або екіпажу): [(номер, рейс)]. Навчальні не рахуються."""
+    with db() as c:
+        rows = c.execute(
+            "SELECT id, data, ver FROM reys_runs WHERE status='open' AND COALESCE(firm, 'pk')<>?2 AND "
+            "(tg_id=?1 OR sheet_ref IN (SELECT sheet_ref FROM reys_crew WHERE tg_id=?1)) ORDER BY id DESC",
+            (tg_id, onec.firm())).fetchall()
+    got = [(r["id"], _load(r)) for r in rows]
+    return [(i, run) for i, run in got if not (run.get("demo") or run.get("snap"))]
+
+
 def run_times(run_id):
     """(коли рейс відкрито, коли закрито) — рядками часу."""
     with db() as c:

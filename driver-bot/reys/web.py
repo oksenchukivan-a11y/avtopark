@@ -299,6 +299,10 @@ async def a_start(uid, a):
             return {}                                       # цей рейс уже відкрито — нічого не скидаємо
     except hd.Refused as e:
         raise Bad(str(e)) from None
+    if daily.enabled() and not run.get("demo") and not run.get("snap") and not run.get("vehicles"):
+        cars = daily.cars_today(uid, run.get("day"))      # авто вже названо в рейсі іншої фірми — вдруге не питаємо
+        if cars:
+            run["vehicles"] = cars
     run_id = store.create(uid, run)
     store.log(run_id, uid, "start", sheet=run["sheet_no"], stops=len(engine.route(run)), via="app")
     return {}
@@ -650,9 +654,11 @@ async def a_close(uid, a, who=""):
     run_id, run = _run(uid)
     if engine.open_stops(run):
         raise Bad("Ще є точки без відмітки")
-    if daily.enabled():                                  # «Звіт за день» здається разом із касою
+    if daily.enabled():                                  # «Звіт за день» здається разом із касою — раз на день, а не в кожному рейсі
+        trial = uid in hd.trial_ids()
         try:
-            run["daily"] = daily.check(run, a.get("daily"))
+            mode = daily.need(uid, run, trial)
+            run["daily"] = daily.check(run, a.get("daily")) if mode == "ask" else daily.light(run, a.get("daily"), add=mode == "done")
         except ValueError as e:
             raise Bad(str(e)) from None
     run["closed"] = True
@@ -826,6 +832,10 @@ async def answer(act, fn, uid, args, name):
     if "run" not in out:
         run_id, run = store.open_run(uid)
         out["run"] = view.run_view(run) if run else None
+        if run and daily.enabled():                       # чи питати звіт за день саме в цьому рейсі
+            out["run"]["day_report"] = daily.need(uid, run, uid in hd.trial_ids())
+            out["run"]["day_wide"] = len(firms()) > 1 and out["run"]["day_report"] == "ask" and not run.get("demo") and \
+                bool(daily.cars_today(uid, run.get("day")))
     out["cfg"] = {"call": os.environ.get("REYS_CALL", "link"), "daily": daily.enabled(), "admin": uid == hd.ADMIN,
                   "vehicles": daily.vehicles_view() if daily.enabled() else []}
     out["firm"] = onec.firm()

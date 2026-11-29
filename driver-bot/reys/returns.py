@@ -36,7 +36,8 @@ def _fire(evt):
 def _base(uid, run_id, run, st, trial):
     title = "Навчальний рейс" if run.get("demo") else (run.get("title") or f"Рейс {run.get('day', '')}")
     return {"ts": store.now(), "driver": store.known_people().get(uid) or str(uid), "run_title": title,
-            "client": st["name"], "test": 1 if (run.get("demo") or run.get("snap") or trial) else 0}
+            "client": st["name"], "test": 1 if (run.get("demo") or run.get("snap") or trial) else 0,
+            "firm": run.get("firm") or "pk"}                    # чия це накладна: складу Профа йде лише pk
 
 
 def sync(uid, run_id, run, st, trial=False):
