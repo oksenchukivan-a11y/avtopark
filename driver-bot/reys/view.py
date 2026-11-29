@@ -5,7 +5,7 @@ from . import engine as e
 from . import store, tail
 from .tags import LABELS, driver_comment
 
-SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день"}
+SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує"}
 
 
 def dm(iso: str) -> str:
@@ -55,7 +55,7 @@ def stop_view(st, i, people):
     flags = sorted({t for inv in ride for t in inv["tags"]} & {"CALL", "DEBT", "RET"})
     wait = []
     for inv in st["inv"]:
-        why = [SKIP_WHY[t] for t in ("SV", "NP", "DATE") if t in inv["tags"]]
+        why = [SKIP_WHY[t] for t in e.OFF if t in inv["tags"]]
         if why:
             wait.append({"no": inv["no"], "sum": inv["sum"], "why": why[0], "when": dm(inv.get("deliver", ""))})
     mgrs = [mgr_view(n, people) for n in e.managers(st)]

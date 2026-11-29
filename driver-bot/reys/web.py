@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from . import build, daily, engine, fold, onec, rating, returns, store, tail, ui, view
+from . import build, daily, engine, fold, onec, rating, returns, sklad, store, tail, ui, view
 from . import handlers as hd
 
 log = logging.getLogger("reys.web")
@@ -155,11 +155,13 @@ def _money(v):
 async def day_sheets(day, quick=False):
     """Путівки дня. Щоб меню не чекало 1С на кожен дотик: хвилину віддаємо прочитане,
     а коли власник складає екіпаж (quick) — прочитане будь-якої давності."""
-    at, rows = SHEETS.get(day, (0, None))
+    key = (onec.firm(), day)                               # у кожної фірми свої путівки
+    at, rows = SHEETS.get(key, (0, None))
     if rows is None or not (quick or time.time() - at < SHEETS_TTL):
         rows = await hd.list_sheets(day)
-        SHEETS.clear()
-        SHEETS[day] = (time.time(), rows)
+        for k in [k for k in SHEETS if k[0] == key[0]]:
+            del SHEETS[k]
+        SHEETS[key] = (time.time(), rows)
     return rows
 
 
@@ -828,6 +830,7 @@ API_MAX = 64 * 1024                 # звичайні запити застос
 def make_app() -> web.Application:
     app = web.Application(client_max_size=VOICE_MAX + 4096)
     app.router.add_post("/voice", voice)
+    app.router.add_get("/internal/route_proposal", sklad.http_proposal)
     app.router.add_get("/", page)
     app.router.add_post("/api", api)
     app.router.add_get("/t/{n}", dial)

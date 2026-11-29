@@ -13,7 +13,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
-from . import build, daily, engine, fold, onec, returns, store, tail, ui
+from . import build, daily, engine, fold, onec, returns, sklad, store, tail, ui
 
 log = logging.getLogger("reys")
 TZ = ZoneInfo("Europe/Kyiv")
@@ -307,6 +307,12 @@ async def load_run(ref: str):
                 await load_phones(run)                           # у доданих точок теж мають бути телефони
         except Exception:
             log.exception("reys: хвіст дня не зібрано — рейс відкривається як у путівці")
+    try:                                                         # склад погодив маршрут дня — їдемо за погодженим
+        appr = await sklad.approved(ride)
+        if appr and await sklad.apply(run, appr):
+            await load_phones(run)
+    except Exception:
+        log.exception("reys: погоджений складом маршрут не застосовано — рейс відкривається як у путівці")
     return run
 
 
@@ -336,6 +342,7 @@ async def load_sheet(ref: str, light: bool = False):
     ride = build.ride_day(day, where)                            # вечірню обласну везуть наступного дня
     run = build.build_run(sheet, invoices, names, agents, orders, day=ride)
     run["where"] = where
+    run["firm"] = onec.firm()
     if where:                                                    # у шапці рейсу — куди їдемо, а не номер
         run["title"] = f"{where} · {ride:%d.%m}"
     AGENTS.update(agents)
@@ -443,7 +450,7 @@ async def load_items(st):
         raise onec.OneCError("позиції накладної зʼявляться, коли бот матиме звʼязок з 1С")
     else:
         for ii, inv in enumerate(st["inv"]):
-            if {"SV", "NP", "DATE"} & set(inv["tags"]):
+            if set(engine.OFF) & set(inv["tags"]):
                 continue
             doc = await onec.call("query", object=REAL, filter=f"Ref_Key eq guid'{inv['ref']}'",
                                   select="Ref_Key,Товары", top=1)

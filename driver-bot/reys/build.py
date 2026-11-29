@@ -2,6 +2,7 @@
 import re
 from datetime import date, datetime, timedelta
 
+from .engine import OFF
 from .onec import ZERO
 from .tags import delivery_date, short_comment, tags_of
 
@@ -131,12 +132,12 @@ def build_run(sheet, invoices, names, agents, orders, day: date = None):
 
 def classify(st):
     """Куди потрапляє клієнт: у рейс, у «не їдуть сьогодні» чи в «борги поруч»."""
-    riding = [i for i in st["inv"] if not {"SV", "NP", "DATE"} & set(i["tags"])]
+    riding = [i for i in st["inv"] if not set(OFF) & set(i["tags"])]
     if riding:
         st["where"] = "route"
     elif st["inv"]:
         st["where"] = "skip"
-        kinds = {t for i in st["inv"] for t in i["tags"]} & {"SV", "NP", "DATE"}
+        kinds = {t for i in st["inv"] for t in i["tags"]} & set(OFF)
         st["skip_why"] = sorted(kinds)
     elif st["sheet_debt"] >= 10:
         st["where"] = "debt"

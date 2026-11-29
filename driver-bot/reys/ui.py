@@ -10,7 +10,7 @@ from . import store
 from .tags import LABELS, driver_comment
 from .view import mgr_view
 
-SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день"}
+SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує"}
 
 
 def dm(iso: str) -> str:
@@ -103,7 +103,7 @@ def card_text(st, head=""):
         out.append(q(*lines))
     wait = []
     for i in st["inv"]:
-        why = [SKIP_WHY[t] for t in ("SV", "NP", "DATE") if t in i["tags"]]
+        why = [SKIP_WHY[t] for t in e.OFF if t in i["tags"]]
         if why:
             when = f" {dm(i['deliver'])}" if i.get("deliver") else ""
             wait.append(f"№ {h(i['no'])} · {e.money(i['sum'])} · {why[0]}{when}")
@@ -263,7 +263,7 @@ def screen_skip(run):
         if s["where"] == "skip":
             lines = [f"<b>{h(s['name'])}</b>"]
             for inv in s["inv"]:
-                why = [SKIP_WHY[t] for t in ("SV", "NP", "DATE") if t in inv["tags"]]
+                why = [SKIP_WHY[t] for t in e.OFF if t in inv["tags"]]
                 when = f" {dm(inv['deliver'])}" if inv.get("deliver") else ""
                 lines.append(f"№ {h(inv['no'])} · {e.money(inv['sum'])} · {why[0] if why else ''}{when}")
             blocks.append(q(*lines))

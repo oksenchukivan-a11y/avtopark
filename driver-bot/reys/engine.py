@@ -22,9 +22,12 @@ def money(x: float) -> str:
     return s.replace(",", " ").replace(".", ",") + " ₴"
 
 
+OFF = ("SV", "NP", "DATE", "HOLD")      # з цими позначками накладна сьогодні не їде; HOLD — склад не погодив її на цей день
+
+
 def riding(st):
     """Сьогоднішні накладні, які справді їдуть у рейсі."""
-    return [i for i in st["inv"] if not {"SV", "NP", "DATE"} & set(i["tags"])]
+    return [i for i in st["inv"] if not set(OFF) & set(i["tags"])]
 
 
 def free(st) -> bool:

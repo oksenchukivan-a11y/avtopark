@@ -71,6 +71,7 @@ def _item(st, inv, kind, frm):
 # ---------- а) відкладені ----------
 
 def wait(item, deliver_day, from_day):
+    item = dict(item, firm=onec.firm())                       # відкладене належить фірмі, з чиєї бази воно прочитане
     with store.db() as c:
         c.execute("INSERT INTO reys_wait(inv_ref, deliver_day, from_day, item, ts) VALUES(?,?,?,?,?) "
                   "ON CONFLICT(inv_ref) DO UPDATE SET deliver_day=excluded.deliver_day, item=excluded.item",
@@ -92,7 +93,7 @@ def waits_for(day, strict=False):
     with store.db() as c:
         rows = c.execute("SELECT item FROM reys_wait WHERE deliver_day>=? AND deliver_day<=? ORDER BY deliver_day, inv_ref",
                          (since, day)).fetchall()
-    return [json.loads(r["item"]) for r in rows]
+    return [it for it in (json.loads(r["item"]) for r in rows) if it.get("firm", "pk") == onec.firm()]
 
 
 # ---------- в) що вже возили ----------
