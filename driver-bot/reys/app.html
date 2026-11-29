@@ -247,8 +247,11 @@ details.u-fold>summary::after{content:"▾";margin-left:auto;transition:transfor
 .u-fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;border:0;background:var(--u-blu);color:#fff;font-size:28px;box-shadow:0 6px 20px rgba(0,0,0,.28);z-index:40;cursor:pointer}
 .u-static{position:static!important;transform:none!important;left:auto!important;box-shadow:0 2px 10px rgba(0,0,0,.12)}   /* лише для вітрини */
 /* стани карток */
-.u-card.red{background:var(--u-red-bg);box-shadow:inset 4px 0 0 var(--u-red)} .u-card.grn{background:var(--u-grn-bg);box-shadow:inset 4px 0 0 var(--u-grn)}
-.u-card.org{background:var(--u-org-bg);box-shadow:inset 4px 0 0 var(--u-org)} .u-card.gry{background:var(--u-gry-bg);box-shadow:inset 4px 0 0 var(--u-dim)}
+/* статус картки — смужка зліва з прямим краєм (як .u-row>.st), не дугою по куту (Логістика 29.11, перевірка 375 px) */
+.u-card.red,.u-card.grn,.u-card.org,.u-card.gry{position:relative}
+.u-card.red::before,.u-card.grn::before,.u-card.org::before,.u-card.gry::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0}
+.u-card.red{background:var(--u-red-bg)} .u-card.red::before{background:var(--u-red)} .u-card.grn{background:var(--u-grn-bg)} .u-card.grn::before{background:var(--u-grn)}
+.u-card.org{background:var(--u-org-bg)} .u-card.org::before{background:var(--u-org)} .u-card.gry{background:var(--u-card)} .u-card.gry::before{background:var(--u-dim)}
 .u-card.need{box-shadow:inset 0 0 0 2px var(--u-org)}.u-card.need .u-ttl::after{content:" · заповни";color:var(--u-org-t);font-size:14px;font-weight:700}
 /* кнопки: рядок зі стрілкою, квадратна, «ще не готово» */
 .u-btn.left{justify-content:space-between;text-align:left;width:100%}
@@ -322,6 +325,10 @@ button.u-chk{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointe
 /* у темній темі статуси лишаються яскравими: тоновані плитки й мʼякі плашки — насиченіші, ніж у системній темній */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--u-red-bg:#4a1518;--u-org-bg:#4a2a0c;--u-blu-bg:#0f2c52;--u-grn-bg:#123a1f;--u-org-t:#ffb35c;--u-grn-t:#5ee07f;--u-blu-t:#6cb4ff}}
 :root[data-theme="dark"]{--u-red-bg:#4a1518;--u-org-bg:#4a2a0c;--u-blu-bg:#0f2c52;--u-grn-bg:#123a1f;--u-org-t:#ffb35c;--u-grn-t:#5ee07f;--u-blu-t:#6cb4ff}
+
+/* темна тема: білий текст на синій і червоній кнопці — контраст ≥4,5 (було 3,5–3,7; Логістика 29.11) */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .u-btn.primary{background:#0a63d6}:root:not([data-theme="light"]) .u-btn.danger{background:#c9000f}}
+:root[data-theme="dark"] .u-btn.primary,.u-dark .u-btn.primary{background:#0a63d6} :root[data-theme="dark"] .u-btn.danger,.u-dark .u-btn.danger{background:#c9000f}
 /* === кінець dyzain.css === */
 /* === клей «Рейсу»: лише розкладка на екрані телефона; вигляд — із набору === */
 html,body{margin:0;background:var(--u-bg)}
@@ -353,14 +360,11 @@ body.has-mic{padding-bottom:calc(168px + env(safe-area-inset-bottom,0px))}      
 .u-row{width:100%}
 .u-hit{text-align:left;min-width:0}.u-hit>div{min-width:0}
 .u-hit .sub{white-space:normal;overflow-wrap:anywhere}
-.u-card.gry{background:var(--u-card)}
 .u-track .tr{left:clamp(0px,calc(var(--p) * 1% - 16px),calc(100% - 72px))}
 .u-nw{white-space:nowrap}
 .u-carln{display:flex;align-items:center;gap:8px;min-width:0}.u-carlns{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .u-togs.fill{flex-wrap:nowrap}.u-togs.fill>.u-tog{flex:1;justify-content:center;padding:0 4px;font-size:15px;white-space:nowrap}
 .u-toast{width:max-content}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .u-btn.primary{background:#0a63d6}:root:not([data-theme="light"]) .u-btn.danger{background:#c9000f}}
-:root[data-theme="dark"] .u-btn.primary{background:#0a63d6}:root[data-theme="dark"] .u-btn.danger{background:#c9000f}
 .u-hit .u-memo{margin:5px 6px 0 0}
 .u-hit>span.v{white-space:nowrap;align-self:start;padding-top:2px}
 .u-chk .t{min-width:0}.u-chk .s{font-weight:800;white-space:nowrap}
