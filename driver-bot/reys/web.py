@@ -198,10 +198,39 @@ async def menu(uid, day=None, quick=False):
     if daily.enabled():
         out["late"] = daily.late(uid)                             # касу здано, а на пошту ще поїде — дописує тут
     out["rating"] = rating.view(uid) is not None                  # є що показати — в меню з'являється кнопка «Рейтинг»
+    if len(firms()) > 1:                                          # два склади — дві плашки з числом незакритих точок
+        out["firms"] = [await firm_card(uid, f, day) for f in firms()]
     if admin:
         out["people"] = [{"id": t, "name": names.get(t, str(t))} for t in sorted(hd.TESTERS) if t != hd.ADMIN]
         out["crew_max"] = hd.CREW_MAX
     return out
+
+
+def firms():
+    """Фірми, чиї бази підключено. Одна — водій бачить усе як раніше; дві — «Маршрут Профа» і «Маршрут Белки»."""
+    return [f for f in onec.FIRMS if onec.configured(f)]
+
+
+async def firm_card(uid, firm, day):
+    """Плашка фірми в меню: скільки точок ще не закрито. Є відкритий рейс — рахуємо в ньому, немає — у закріплених путівках."""
+    with onec.use(firm):
+        run_id, run = store.open_run(uid)
+        card = {"f": firm, "name": onec.FIRMS[firm], "open": bool(run), "left": 0, "sheets": 0, "closed": 0}
+        if run:
+            card["left"] = len(engine.open_stops(run))
+            return card
+        try:
+            own, done = store.crews(), store.closed_refs(ignore=hd.trial_ids())
+            every = [s for s in await day_sheets(day, quick=True) if uid == hd.ADMIN or uid in own.get(s["Ref_Key"], [])]
+            mine = [s for s in every if s["Ref_Key"] not in done]
+            card["closed"] = len(every) - len(mine)                       # по скількох путівках касу вже здано
+            for s in mine:
+                await hd.sheet_label(s)                                   # кладе кількість точок у пам'ять, якщо ще не рахували
+                card["left"] += (store.title(s["Ref_Key"], max_age_min=360) or ("", 0))[1]
+            card["sheets"] = len(mine)
+        except onec.OneCError as e:
+            card["err"] = str(e)[:80]
+        return card
 
 
 async def a_state(uid, a):
@@ -645,7 +674,9 @@ async def a_close(uid, a, who=""):
     d = run.get("daily") or {}                           # «ще поїдеш на пошту?» — лише у справжньому рейсі й поки пошту не вписано
     late_run = run_id if d and not (d.get("sent") or d.get("received")) and any(x["run"] == run_id for x in daily.late(uid)) else None
     return {"done": {"hand": t["hand"], "cash": t["cash"], "spent": t["spent"], "unpaid": t["unpaid"],
-                     "title": v["title"], "crew": v["crew"], "run": late_run}, "run": None}
+                     "title": v["title"], "crew": v["crew"], "run": late_run,
+                     "firms": [await firm_card(uid, f, hd.today()) for f in firms()] if len(firms()) > 1 else None},
+            "run": None}
 
 
 async def mgr_preview(bot, uid, run, who):
@@ -774,6 +805,12 @@ async def api(request: web.Request):
     fn = ACTIONS.get(act)
     if not fn or not isinstance(args, dict):
         return _json({"ok": False, "msg": "Невідома дія"}, 400)
+    firm = args.pop("f", "pk")                             # з якою фірмою зараз працює водій; у кожної свій рейс і своя каса
+    with onec.use(firm if firm in onec.FIRMS and onec.configured(firm) else "pk"):
+        return _json(await answer(act, fn, uid, args, name))
+
+
+async def answer(act, fn, uid, args, name):
     try:
         out = await (fn(uid, args, name) if act == "close" else fn(uid, args))
     except Bad as e:
@@ -791,7 +828,8 @@ async def api(request: web.Request):
         out["run"] = view.run_view(run) if run else None
     out["cfg"] = {"call": os.environ.get("REYS_CALL", "link"), "daily": daily.enabled(), "admin": uid == hd.ADMIN,
                   "vehicles": daily.vehicles_view() if daily.enabled() else []}
-    return _json(out)
+    out["firm"] = onec.firm()
+    return out
 
 
 async def page(request: web.Request):

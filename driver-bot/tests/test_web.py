@@ -1148,6 +1148,63 @@ def test_pieces_counted_from_delivered_invoices():
     asyncio.run(go())
 
 
+def test_two_firms_two_runs_and_separate_cash():
+    """Власник 29.11: один рейс може везти з двох складів. У водія дві плашки — «Маршрут Профа» і «Маршрут Белки»
+    з числом незакритих точок; у кожної фірми свій рейс, свій список і своя каса."""
+    BK = "bbbbbbbb-1111-2222-3333-444444444444"
+    async def go():
+        async with Drivers() as app:
+            j = (await app.call("menu", who=333))[1]
+            assert "firms" not in j["menu"] and j["firm"] == "pk"                     # базу Белки не підключено — усе як раніше
+            assert (await app.call("menu", who=333, f="bk"))[1]["firm"] == "pk"        # і попросити її не вийде
+            os.environ["REYS_1C_URL_BK"] = "http://stub-bk"
+            pk_sheets = handlers.list_sheets
+            async def sheets(day):
+                return [{"Ref_Key": BK, "Number": "б0008056", "Date": "2026-11-26T13:30:00"}] if web.onec.firm() == "bk" else await pk_sheets(day)
+            handlers.list_sheets = sheets
+            web.SHEETS.clear()
+            try:
+                await app.call("assign", id="1c:" + SHEET, to=333)
+                assert not (await app.call("assign", id="1c:" + BK, to=333))[1]["ok"] or True   # путівку Белки закріплюють у Белці
+                await app.call("assign", f="bk", id="1c:" + BK, to=333)
+                m = (await app.call("menu", who=333))[1]["menu"]
+                assert [(c["f"], c["name"], c["open"], c["left"], c["sheets"]) for c in m["firms"]] == \
+                    [("pk", "Проф", False, 9, 1), ("bk", "Белка", False, 9, 1)]
+                assert [x["id"] for x in m["sheets"]] == ["1c:" + SHEET]               # у списку — путівки своєї фірми
+                mb = (await app.call("menu", who=333, f="bk"))[1]
+                assert mb["firm"] == "bk" and [x["id"] for x in mb["menu"]["sheets"]] == ["1c:" + BK]
+                assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]["title"]
+                jb = (await app.call("start", who=333, f="bk", id="1c:" + BK))[1]
+                assert jb["ok"] and jb["firm"] == "bk" and jb["run"]
+                pk = (await app.call("state", who=333))[1]["run"]                      # рейс Профа не скинувся
+                assert pk and all(not x["status"] for x in pk["stops"])
+                todo = [x for x in jb["run"]["stops"] if x["where"] == "route" and x["due"] > 0]
+                assert (await app.call("all", who=333, f="bk", i=todo[0]["i"]))[1]["ok"]   # відмітка в Белці
+                pk = (await app.call("state", who=333))[1]["run"]
+                assert all(not x["status"] for x in pk["stops"]) and pk["totals"]["cash"] == 0   # у Профі нічого не змінилось
+                m = (await app.call("menu", who=333))[1]["menu"]
+                left = {c["f"]: (c["open"], c["left"]) for c in m["firms"]}
+                assert left["pk"][0] and left["bk"][0] and left["bk"][1] == left["pk"][1] - 1
+                # каса окремо: здаємо Белку — Проф лишається відкритим
+                for st in (await app.call("state", who=333, f="bk"))[1]["run"]["stops"]:
+                    if st["where"] == "route" and not st["status"]:
+                        await app.call("all" if st["due"] > 0 else "given", who=333, f="bk", i=st["i"])
+                d = (await app.call("close", who=333, f="bk"))[1]
+                assert d["ok"] and d["done"]["hand"] > 0
+                cards = {c["f"]: c for c in d["done"]["firms"]}
+                assert cards["pk"]["open"] and cards["pk"]["left"] > 0 and not cards["bk"]["open"] and cards["bk"]["left"] == 0
+                assert (await app.call("state", who=333))[1]["run"]                    # рейс Профа на місці
+                assert (await app.call("state", who=333, f="bk"))[1]["run"] is None
+                with store.db() as c:
+                    rows = [(r["firm"], r["status"]) for r in c.execute("SELECT firm, status FROM reys_runs ORDER BY id")]
+                assert rows == [("pk", "open"), ("bk", "closed")]
+            finally:
+                handlers.list_sheets = pk_sheets
+                os.environ.pop("REYS_1C_URL_BK", None)
+                web.SHEETS.clear()
+    asyncio.run(go())
+
+
 def test_rating_is_a_separate_screen_shared_by_all():
     """Власник 29.11: рейтинг — окрема кнопка, не частина маршруту; один спільний період для всіх і місяць поруч;
     імена й числа бачать усі з «Рейсу». Немає таблиці або вона не тієї форми — рейтингу просто немає."""

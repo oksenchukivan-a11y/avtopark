@@ -342,6 +342,7 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u-tiles>.u-btn{padding:8px 6px;font-size:15px}.u-tiles>.u-btn>span{white-space:nowrap}
 .u-tilebtn{padding:8px;text-align:center;line-height:1.25}.u-tilebtn b{font-size:14px}
 .u-fold>.u-scr{padding:0 0 4px}
+.u-duo>div[data-a]{cursor:pointer}.u-duo>.on{box-shadow:inset 0 0 0 3px var(--u-blu)}
 .u-row{width:100%}
 .u-hit{text-align:left;min-width:0}.u-hit>div{min-width:0}
 .u-hit .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -375,7 +376,7 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 "use strict";
 const tg = window.Telegram && window.Telegram.WebApp;
 const INIT = tg ? tg.initData : "";
-const S = {run:null, menu:null, scr:"load", i:null, open:{}, sel:[], sum:"", kind:null, items:null, item:null, itemN:0, psel:{}, qty:1, exp:"Нова пошта", done:null, cfg:{}, veh:null, day:null};
+const S = {f:"pk", run:null, menu:null, scr:"load", i:null, open:{}, sel:[], sum:"", kind:null, items:null, item:null, itemN:0, psel:{}, qty:1, exp:"Нова пошта", done:null, cfg:{}, veh:null, day:null};
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function money(x){
@@ -398,8 +399,9 @@ async function api(act, args){
   if (busy) return null;
   busy = true; document.body.classList.add("u-wait");
   try {
-    const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act, args:args || {}})});
+    const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act, args:Object.assign({f:S.f}, args || {})})});
     const j = await r.json();
+    if (j.firm) S.f = j.firm;
     if (j.cfg) { S.cfg = j.cfg; $("mic").hidden = !j.cfg.admin || !$("note").hidden; }
     if ("run" in j) S.run = j.run;
     if (j.menu) S.menu = j.menu;
@@ -543,10 +545,11 @@ function whoSheet(st){
 /* ---------- екрани ---------- */
 function vMenu(){
   const m = S.menu || {sheets:[]};
-  let h = `<div class="u-head"><span class="u-h1">🚚 Рейс</span></div>`;
+  let h = `<div class="u-head"><span class="u-h1">🚚 Рейс</span></div>` + firmsHtml(m.firms);
   if (m.locked)          // у рейсі вже є гроші чи відмітки — його не можна загубити
     return [h + `<div class="u-card red"><b>У тебе відкритий рейс з відмітками.</b><div>Спершу здай у ньому касу.</div></div>`, [["back wide", "← До рейсу", "list"]]];
   if (S.run) {               // власник 28.11: «не зрозумів» — кажемо, що саме станеться і що натиснути
+    if (m.firms && m.firms.length > 1) h += `<button class="u-btn left" data-a="go" data-to="list"><span><b>Продовжити рейс</b><br><span class="u-sub" style="font-weight:500">${esc(S.run.title)}</span></span></button>`;
     const marked = S.run.stops.some(x => x.status) || S.run.expenses.length > 0 || S.run.stops.some(x => x.probs.length);
     h += marked
       ? `<div class="u-card red"><b>У рейсі «${esc(S.run.title)}» вже є відмітки.</b><div>Відкриєш іншу путівку — ці відмітки пропадуть. Щоб їх зберегти, натисни «← Назад» і здай касу.</div></div>`
@@ -554,7 +557,7 @@ function vMenu(){
   }
   if (m.note) h += `<div class="u-card">${esc(m.note)}</div>`;
   if (m.sheets.length) h += `<div class="u-mut">Яку путівку відкрити?</div>`;
-  else if (!m.note) h += `<div class="u-card">Путівок на сьогодні ще немає.</div>`;
+  else if (!m.note && !S.run) h += `<div class="u-card">Путівок на сьогодні ще немає.</div>`;
   m.sheets.forEach(s => {
     const mates = !m.people && s.mates && s.mates.length ? `<br><span class="u-sub" style="font-weight:500">👥 удвох з ${esc(s.mates.join(", "))} · усе навпіл</span>` : "";
     h += `<button class="u-btn left" data-a="start" data-id="${esc(s.id)}"><span><b>${s.done ? "🏁" : "📄"} ${esc(s.title)}</b>${s.done ? ` <span class="u-sub">касу здано</span>` : ""}${s.sub ? `<br><span class="u-sub" style="font-weight:500">${esc(s.sub)}</span>` : ""}${mates}</span></button>`;
@@ -570,6 +573,17 @@ function vMenu(){
   h += lateHtml(m.late);
   if (m.rating) h += `<button class="u-btn left" data-a="rating"><span>🏁 Рейтинг</span></button>`;
   return [h, S.run ? [["back", "← Назад", "list"]] : []];
+}
+// Власник 29.11: один рейс може везти з двох складів — у водія дві плашки, на кожній число незакритих точок;
+// у кожної фірми свій список точок і своя каса.
+const FIRM = {pk:"Маршрут Профа", bk:"Маршрут Белки"};
+function firmsHtml(firms, other){
+  if (!firms || firms.length < 2) return "";
+  return `<div class="u-duo">${firms.map(c => {
+    const tone = c.left > 0 ? "org" : (c.open || c.closed) ? "grn" : "gry";
+    const sub = c.err ? "1С не відповідає" : c.left > 0 ? `${plural(c.left, "точка", "точки", "точок")} ще не закрито` : c.open ? "усі точки відмічено" : c.closed ? "касу здано" : "путівок немає";
+    return `<div role="button" data-a="firm" data-f="${c.f}" class="${tone}${c.f === S.f && !other ? " on" : ""}"><b>${c.left}</b><span>${FIRM[c.f] || esc(c.name)}</span><span class="u-cap">${sub}</span></div>`;
+  }).join("")}</div>`;
 }
 function lateHtml(late){        // касу здано, а день ще не скінчився: пошту можна дописати. Один рядок на день, навчальних рейсів тут немає
   const l = late && late[0];
@@ -882,7 +896,8 @@ function vClose(){
 function vDone(){
   const d = S.done;
   return [`<div class="u-center"><div style="font-size:64px">🏁</div><div class="u-h2">Касу здано</div><div class="u-big">${money(d.hand)}</div><div class="u-mut">${esc(d.title)}</div>${d.crew && d.crew.length > 1 ? `<div class="u-mut">👥 ${esc(d.crew.join(" + "))} · усе навпіл</div>` : ""}</div>
-    ${d.run && S.cfg.daily ? `<button class="u-btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-sub" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span></button>` : ""}`, [["go", "Готово", "exit"]]];
+    ${d.run && S.cfg.daily ? `<button class="u-btn left" data-a="latepost" data-run="${d.run}"><span><b>${NP} Ще поїдеш на пошту?</b><br><span class="u-sub" style="font-weight:500">Пошту можна дописати до кінця дня: тут або в меню рейсу</span></span></button>` : ""}
+    ${d.firms ? `<div class="u-grp">Ще на сьогодні</div>` + firmsHtml(d.firms, true) : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
 const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
@@ -1000,6 +1015,10 @@ const A = {
     if (await api("vehicle", {codes:S.veh})) { const to = S.vehBack || "list"; S.veh = null; S.vehBack = null; if (S.day) S.day.car = ""; go(to); } else render(true); },
   tomenu: async () => { if (await api("menu")) { S.veh = null; S.scr = "menu"; render(); } },
   today: () => go("day"),
+  firm: async d => {           // перейти до маршруту іншої фірми: є відкритий рейс — одразу в нього, немає — до її путівок
+    S.f = d.f; S.veh = null; S.day = null; S.post = null; S.late = null;
+    if (await api("menu")) { S.scr = S.run ? "list" : "menu"; render(); }
+  },
   rating: async () => { const j = await api("rating"); if (j && j.rating) { S.rating = j.rating; S.rper = 0; go("rating"); } else if (j) toast("Рейтингу ще немає"); },
   rper: d => { S.rper = +d.n; render(true); },
   skip: async () => { if (await api("skip")) { toast("Точки відмічено — можна здавати касу"); go("list"); } },
@@ -1059,8 +1078,10 @@ document.addEventListener("input", ev => { if (ev.target.id === "sum") { S.sum =
       tg.BackButton.onClick(() => { if (S.scr === "post" && S.late) A.unlate(); else if (S.scr === "veh" && S.vehBack) go(S.vehBack); else if (BACK[S.scr]) go(BACK[S.scr]); else if (S.scr === "menu" && S.run) go("list"); });
     }
   } catch(e){}
-  const j = await api("state");
+  let j = await api("state");
   if (S.scr === "shut") return;
+  const other = !S.run && S.menu && (S.menu.firms || []).find(c => c.open && c.f !== S.f);
+  if (other) { S.f = other.f; j = await api("state"); }          // у цій фірмі рейсу немає, а в іншій відкритий — туди
   if (!j && !S.run && !S.menu) { $("main").innerHTML = `<div class="u-center"><div style="font-size:48px">🔐</div><p><b>Рейс відкривається кнопкою в боті.</b></p></div>`; return; }
   go(S.run ? "list" : "menu");
   // Екіпаж із двох: список сам підтягує відмітки напарника, поки ти на нього дивишся
@@ -1068,7 +1089,7 @@ document.addEventListener("input", ev => { if (ev.target.id === "sum") { S.sum =
     if (busy || document.hidden || S.scr !== "list" || !S.run || !(S.run.crew && S.run.crew.length > 1)) return;
     const ver = S.run.ver, was = !!S.run;
     try {
-      const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act:"state", args:{}})});
+      const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act:"state", args:{f:S.f}})});
       const j = await r.json();
       if (busy || S.scr !== "list" || !j.ok) return;
       if (!j.run) { S.run = null; if (j.menu) S.menu = j.menu; toast("Напарник здав касу"); return go("menu"); }

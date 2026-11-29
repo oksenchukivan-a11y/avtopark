@@ -4,7 +4,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from . import engine
+from . import engine, onec
 
 DB_PATH = os.environ.get("DB_PATH", "reports.db")   # справжній шлях передає setup()
 
@@ -35,6 +35,8 @@ def init():
         """)
         if "ver" not in {r["name"] for r in c.execute("PRAGMA table_info(reys_runs)")}:
             c.execute("ALTER TABLE reys_runs ADD COLUMN ver INTEGER DEFAULT 0")
+        if "firm" not in {r["name"] for r in c.execute("PRAGMA table_info(reys_runs)")}:
+            c.execute("ALTER TABLE reys_runs ADD COLUMN firm TEXT DEFAULT 'pk'")     # власник 29.11: рейс належить фірмі (Проф чи Белка)
         if "fixed" not in {r["name"] for r in c.execute("PRAGMA table_info(reys_people)")}:
             c.execute("ALTER TABLE reys_people ADD COLUMN fixed INTEGER DEFAULT 0")
         # було «одна путівка — один водій»; тепер екіпаж з одного-двох. Старі закріплення переносимо один раз.
@@ -89,11 +91,13 @@ def get(run_id):
 def open_run(tg_id):
     """Рейс, у якому людина зараз працює. Екіпаж їде одним рейсом: його відкрив один, а бачать і відмічають обидва.
     Свій рейс із відмітками важливіший (у ньому гроші, які ще не здано), далі свій справжній,
-    далі рейс, який відкрив напарник, або свій навчальний — той, що відкрито пізніше."""
+    далі рейс, який відкрив напарник, або свій навчальний — той, що відкрито пізніше.
+    У кожної фірми свій рейс: водій може везти з двох складів одразу, і каса в них окрема."""
     with db() as c:
         rows = c.execute(
-            "SELECT id, tg_id, sheet_ref, data, ver FROM reys_runs WHERE status='open' AND (tg_id=?1 OR sheet_ref IN "
-            "(SELECT sheet_ref FROM reys_crew WHERE tg_id=?1)) ORDER BY id DESC", (tg_id,)).fetchall()
+            "SELECT id, tg_id, sheet_ref, data, ver FROM reys_runs WHERE status='open' AND COALESCE(firm, 'pk')=?2 AND "
+            "(tg_id=?1 OR sheet_ref IN (SELECT sheet_ref FROM reys_crew WHERE tg_id=?1)) ORDER BY id DESC",
+            (tg_id, onec.firm())).fetchall()
         mates = {r["sheet_ref"]: {x["tg_id"] for x in c.execute(
             "SELECT tg_id FROM reys_crew WHERE sheet_ref=?", (r["sheet_ref"],))} for r in rows if r["tg_id"] != tg_id}
     own = [r for r in rows if r["tg_id"] == tg_id]
@@ -134,7 +138,8 @@ def sheet_run(sheet_ref):
 def drop_idle(tg_id):
     """Прибирає власні відкриті рейси без відміток (навчальний, щойно відкритий) — коли людина заходить у рейс екіпажу."""
     with db() as c:
-        rows = c.execute("SELECT id, data, ver FROM reys_runs WHERE tg_id=? AND status='open'", (tg_id,)).fetchall()
+        rows = c.execute("SELECT id, data, ver FROM reys_runs WHERE tg_id=? AND status='open' AND COALESCE(firm, 'pk')=?",
+                         (tg_id, onec.firm())).fetchall()
     for r in rows:
         if not engine.has_marks(_load(r)):
             drop(r["id"])
@@ -148,9 +153,11 @@ def drop(run_id):
 
 def create(tg_id, run):
     with db() as c:
-        c.execute("UPDATE reys_runs SET status='dropped', closed_at=? WHERE tg_id=? AND status='open'", (now(), tg_id))
-        cur = c.execute("INSERT INTO reys_runs(tg_id, sheet_ref, day, data, created_at) VALUES(?,?,?,?,?)",
-                        (tg_id, run["sheet_ref"], run["day"], _dump(run), now()))
+        firm = onec.firm()                                      # новий рейс скидає попередній лише своєї фірми
+        c.execute("UPDATE reys_runs SET status='dropped', closed_at=? WHERE tg_id=? AND status='open' AND COALESCE(firm, 'pk')=?",
+                  (now(), tg_id, firm))
+        cur = c.execute("INSERT INTO reys_runs(tg_id, sheet_ref, day, data, created_at, firm) VALUES(?,?,?,?,?,?)",
+                        (tg_id, run["sheet_ref"], run["day"], _dump(run), now(), firm))
         run["_ver"] = 0
         return cur.lastrowid
 
