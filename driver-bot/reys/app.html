@@ -338,6 +338,9 @@ body{min-height:100vh;padding:0 0 calc(92px + env(safe-area-inset-bottom,0px))}
 .u-btn[disabled]{opacity:.4}
 #dock.u-act{position:fixed;left:0;right:0;bottom:0;z-index:5}
 .u-act .u-btn{padding-left:10px;padding-right:10px}
+#dock.u-act.three{grid-template-columns:1fr 1.25fr 1fr;gap:6px}
+.u-act.three .u-btn{font-size:15px;padding:6px 4px;min-height:60px}
+.u-act.three .u-btn .u-ic{display:block;width:1.6em;height:1.6em;margin:0 auto 2px}
 #mic.rec{background:var(--u-red)}
 .u-tiles>.u-btn{padding:8px 6px;font-size:15px}.u-tiles>.u-btn>span{white-space:nowrap}
 .u-tilebtn{padding:8px;text-align:center;line-height:1.25}.u-tilebtn b{font-size:14px}
@@ -665,7 +668,7 @@ function vList(){
   const todo = st.filter(s => s.where === "route" && !s.status), done = st.filter(s => s.status);
   const debt = st.filter(s => s.where === "debt" && !s.status).sort((a, b) => b.debt - a.debt), skip = st.filter(s => s.where === "skip");
   const pct = t.stops ? Math.round(100 * (t.stops - todo.length) / t.stops) : 100;
-  let h = `<div class="u-head"><span class="u-h2">${esc(r.title)}</span><button class="u-btn secondary" data-a="menu" aria-label="Меню">⋯</button></div>
+  let h = `<div class="u-head"><span class="u-h2">${esc(r.title)}</span></div>
   ${S.cfg.daily && (r.vehicles || []).length ? `<div class="u-tiles"><button class="u-tilebtn" data-a="veh">${carMini(r.vehicles[r.vehicles.length - 1])}<b>${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}</b><small class="u-sub">змінити авто</small></button>
     <button class="u-tilebtn" data-a="post"><b>${NP} Пошта</b><small class="u-sub">${postTxt(r.post)}</small></button></div>` : ""}
   ${r.crew && r.crew.length > 1 ? `<div class="u-sub">👥 ${esc(r.crew.join(" + "))} · рейс і каса спільні, усе навпіл</div>` : ""}
@@ -681,7 +684,8 @@ function vList(){
   if (skip.length) {
     h += fold("skip", "⏸ Не їдуть сьогодні", skip.length, skip.map(s => `<div class="u-card gry"><b>${esc(s.name)}</b>${s.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}</div>`).join(""));
   }
-  return [h, [["back", "💸 Витрата", "expense"], ["go", "🏁 Здати касу", "close"]]];
+  // власник 29.11: «троєточія не помітив би» — три великі кнопки внизу: витрата, здати касу, маршрути (путівки й обидві фірми)
+  return [h, [["back", "💸 Витрата", "expense"], ["go", "🏁 Здати касу", "close"], ["back", "🚚 Маршрути", "menu"]]];
 }
 function vCard(){
   const r = S.run, st = stop(), pos = r.order.indexOf(st.i);
@@ -915,6 +919,7 @@ const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go o
 function drawDock(dock){       // унизу — «назад» і одна головна синя дія екрана
   $("dock").hidden = !dock.length;
   $("dock").classList.toggle("one", dock.length === 1);
+  $("dock").classList.toggle("three", dock.length === 3);
   $("dock").innerHTML = dock.map(([cls, label, act]) => {
     const nav = cls.startsWith("back") && BACK[S.scr] === act || act === "list";
     return `<button class="u-btn ${DOCK[cls] || "secondary"}" data-a="${nav ? "go" : act}" data-to="${act}" ${cls.includes("off") ? "disabled" : ""}><span>${label}</span></button>`;
