@@ -1155,6 +1155,7 @@ def test_rating_is_a_separate_screen_shared_by_all():
     from reys import rating
     async def go():
         async with Drivers() as app:
+            os.environ["REYS_RATING"] = "1"
             assert (await app.call("menu", who=333))[1]["menu"]["rating"] is False                   # таблиці ще немає
             assert (await app.call("rating", who=333))[1]["rating"] is None
             cur, prev = rating._two_months(date.today())
@@ -1193,6 +1194,7 @@ def test_rating_is_a_separate_screen_shared_by_all():
                 c.execute("INSERT INTO drive_rating VALUES('period', 'y')")
             j = (await app.call("menu", who=333))[1]
             assert j["ok"] and j["menu"]["rating"] is False and (await app.call("rating", who=333))[1]["rating"] is None
+            os.environ.pop("REYS_RATING", None)
     asyncio.run(go())
 
 
@@ -1220,6 +1222,11 @@ def test_rating_counts_crew_work_from_real_runs():
                 await app.call("start", id="demo"); await app.call("vehicle", codes=["AA1111AA"]); await mark_all(app, ME)
                 assert (await app.call("close", daily={"boxes": 1, "ok": True}))[1]["ok"]              # пробний рейс власника — не рахується
                 await daily.drain()
+                # власник 29.11: рейтинг ще допрацьовується — без окремого вмикання його немає ні в меню, ні за запитом
+                assert (await app.call("menu", who=444))[1]["menu"]["rating"] is False
+                assert (await app.call("rating", who=444))[1]["rating"] is None
+                os.environ["REYS_RATING"] = "1"
+                assert (await app.call("menu", who=444))[1]["menu"]["rating"] is True
                 r = (await app.call("rating", who=444))[1]["rating"]
                 rows = r["periods"][0]["rows"]
                 assert len(r["periods"]) == 2 and r["periods"][0]["label"] == "за період" and len(rows) == 2    # період і цей місяць; власника немає
@@ -1234,6 +1241,7 @@ def test_rating_counts_crew_work_from_real_runs():
                     os.environ.pop("REYS_RATING_FROM", None)
             finally:
                 daily.VEHICLES = {}
+                os.environ.pop("REYS_RATING", None)
     asyncio.run(go())
 
 

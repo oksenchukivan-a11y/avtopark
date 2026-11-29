@@ -72,9 +72,16 @@ def _from_runs(first, last):
                 "dmg": a["dmg"], "dmg_sum": round(a["dmg_sum"], 2)} for t, a in acc.items() if a["runs"]}
 
 
+def enabled() -> bool:
+    """Власник 29.11: рейтинг ще допрацьовується, водіям його не показуємо. Вмикається окремо — REYS_RATING=1."""
+    return os.environ.get("REYS_RATING") == "1"
+
+
 def view(uid, today=None):
     """{"periods": [{"label", "rows": [{name, me, …числа…}]}]} або None. Спершу спільний період, потім поточний місяць
-    (а якщо за нього ще нічого немає — минулий)."""
+    (а якщо за нього ще нічого немає — минулий). Поки рейтинг не ввімкнено — None: кнопки в меню немає."""
+    if not enabled():
+        return None
     today = today or date.today()
     cur, prev = _two_months(today)
     gps = _from_gps(("period", cur, prev))
