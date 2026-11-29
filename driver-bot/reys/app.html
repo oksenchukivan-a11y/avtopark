@@ -577,35 +577,51 @@ function lateHtml(late){        // касу здано, а день ще не с
   return `<button class="u-btn left" data-a="latepost" data-run="${l.run}"><span><b>${NP} Дописати пошту за сьогодні</b><br><span class="u-sub" style="font-weight:500">${esc(l.title)} · 📤 ${l.sent} · 📥 ${l.received}</span></span></button>`;
 }
 const n1 = x => x == null ? "—" : String(Math.round(x * 10) / 10).replace(".", ",");
-// Рейтинг (власник 29.11): окрема кнопка, а не частина маршруту; один період для всіх, імена бачать усі; по кожному показнику —
+// Рейтинг (власник 29.11): окрема кнопка, а не частина маршруту; один період для всіх, імена бачать усі. По кожному показнику —
 // хто перший і хто останній, з підписом «менше — краще» чи «більше — краще», бо голе число нічого не каже.
+// Три частини: робота рейсу (екіпажу — обом порівну), антирейтинг (чого має бути менше) і те, як їздить авто (про авто й того, хто за кермом).
+const int0 = x => Math.round(x);
 const RATE = [
-  {k:"l100", ico:"⛽", name:"Пальне на 100 км", unit:"л", low:true, fmt:n1, none:"мало км"},
-  {k:"vmax", ico:"🏎", name:"Найбільша швидкість", unit:"км/год", low:true, fmt:x => Math.round(x), extra:"over110", extraName:"днів<br>понад 110"},
-  {k:"idle", ico:"⏸", name:"Двигун працює на місці", unit:"хв за день", low:true, fmt:x => Math.round(x)},
-  {k:"ppd", ico:"📍", name:"Точок за день", unit:"", low:false, fmt:n1},
+  {title:"Робота рейсу", note:"рейс у екіпажу спільний — числа обом однакові", items:[
+    {k:"stop_min", ico:"⏱", name:"Хвилин на одній точці", unit:"хв", low:true, fmt:int0},
+    {k:"extra_km", ico:"🛣", name:"Зайві кілометри", unit:"км за рейс", low:true, fmt:n1},
+    {k:"ontime", ico:"📋", name:"Касу й звіт здано в день рейсу", unit:"% рейсів", low:false, fmt:int0, extra:"runs", extraName:"рейсів"},
+    {k:"ppd", ico:"📍", name:"Точок за день", unit:"", low:false, fmt:n1}]},
+  {title:"Антирейтинг", note:"чого має бути менше", items:[
+    {k:"back100", ico:"📦", name:"Товар повернувся", unit:"на 100 точок", low:true, fmt:n1, extra:"back", extraName:"разом"},
+    {k:"dmg", ico:"🧴💥", name:"Побитий товар", unit:"позицій", low:true, fmt:int0, extra:"dmg_sum", extraName:"на суму", extraFmt:x => money(x)}]},
+  {title:"Як їздить авто", note:"це про авто й того, хто за кермом, а не про весь екіпаж", fold:"drive", items:[
+    {k:"l100", ico:"⛽", name:"Пальне на 100 км", unit:"л", low:true, fmt:n1, none:"мало км"},
+    {k:"vmax", ico:"🏎", name:"Найбільша швидкість", unit:"км/год", low:true, fmt:int0, extra:"over110", extraName:"днів<br>понад 110"},
+    {k:"idle", ico:"⏸", name:"Двигун працює на місці", unit:"хв за день", low:true, fmt:int0}]},
 ];
 const MEDAL = ["🥇", "🥈", "🥉"];
 function rateOrder(rows, m){   // найкращий — перший; без даних — у кінці
   const have = rows.filter(r => r[m.k] != null).sort((a, b) => m.low ? a[m.k] - b[m.k] : b[m.k] - a[m.k]);
   return [have, rows.filter(r => r[m.k] == null)];
 }
+function rateBlock(rows, m){   // одна таблиця — один показник; нічиїх даних немає — блока немає
+  const [have, none] = rateOrder(rows, m);
+  if (!have.length) return "";
+  const same = have.length > 1 && have[0][m.k] === have[have.length - 1][m.k];     // у всіх однаково — нікого не виділяємо
+  const tr = (r, n) => `<tr><td>${n >= 0 && n < 3 && !same ? `<span class="md">${MEDAL[n]}</span>` : `<span class="md">${n >= 0 && !same ? n + 1 : "·"}</span>`}${esc(r.name)}${r.me ? ` <span class="u-chip soft blu">ти</span>` : ""}</td>
+    <td class="${same || n < 0 ? "" : n === 0 && have.length > 1 ? "best" : n === have.length - 1 && have.length > 2 ? "worst" : ""}">${n >= 0 ? m.fmt(r[m.k]) : esc(m.none || "—")}</td>${m.extra ? `<td>${r[m.extra] == null || r[m.extra] === 0 ? "—" : (m.extraFmt || (x => x))(r[m.extra])}</td>` : ""}</tr>`;
+  return `<div class="u-card"><div class="u-head"><span class="u-ico">${m.ico}</span><b>${m.name}</b><span class="u-cap">${m.low ? "менше — краще" : "більше — краще"}</span></div>
+    <table class="u-rank"><thead><tr><th>Водій</th><th>${m.unit}</th>${m.extra ? `<th>${m.extraName}</th>` : ""}</tr></thead><tbody>${have.map(tr).join("")}${none.map(r => tr(r, -1)).join("")}</tbody></table></div>`;
+}
 function vRating(){
   const R = S.rating || {periods:[]}, per = R.periods[S.rper || 0] || R.periods[0];
   let h = `<div class="u-head"><span class="u-h1">🏁 Рейтинг</span></div>`;
   if (!per) return [h + `<div class="u-card">Рейтингу ще немає.</div>`, [["back wide", "← Назад", "tomenu"]]];
   if (R.periods.length > 1) h += `<div class="u-togs seg">${R.periods.map((p, n) => `<button class="u-tog${n === (S.rper || 0) ? " on" : ""}" data-a="rper" data-n="${n}">${esc(p.label)}</button>`).join("")}</div>`;
-  const [fuel] = rateOrder(per.rows, RATE[0]), top = fuel[0];
-  if (top) h += `<div class="u-card grn"><div class="u-hero"><span style="font-size:44px;line-height:1">🏆</span><div><div class="u-eyebrow">Найекономніший · ${esc(per.label)}</div><div class="u-big">${esc(top.name)}</div></div></div><div class="u-sub">${n1(top.l100)} л на 100 км — найменше пального${fuel.length > 1 ? ` серед ${fuel.length}` : ""}</div></div>`;
-  RATE.forEach(m => {
-    const [have, none] = rateOrder(per.rows, m);
-    if (!have.length) return;
-    const tr = (r, n) => `<tr><td>${n < 3 && n >= 0 ? `<span class="md">${MEDAL[n]}</span>` : `<span class="md">${n >= 0 ? n + 1 : "·"}</span>`}${esc(r.name)}${r.me ? ` <span class="u-chip soft blu">ти</span>` : ""}</td>
-      <td class="${n === 0 && have.length > 1 ? "best" : n === have.length - 1 && have.length > 2 ? "worst" : ""}">${n >= 0 ? m.fmt(r[m.k]) : esc(m.none || "—")}</td>${m.extra ? `<td>${r[m.extra] || "—"}</td>` : ""}</tr>`;
-    h += `<div class="u-card"><div class="u-head"><span class="u-ico">${m.ico}</span><b>${m.name}</b><span class="u-cap">${m.low ? "менше — краще" : "більше — краще"}</span></div>
-      <table class="u-rank"><thead><tr><th>Водій</th><th>${m.unit}</th>${m.extra ? `<th>${m.extraName}</th>` : ""}</tr></thead><tbody>${have.map(tr).join("")}${none.map(r => tr(r, -1)).join("")}</tbody></table></div>`;
+  else h += `<div class="u-sub">${esc(per.label)}</div>`;
+  RATE.forEach(g => {
+    const body = g.items.map(m => rateBlock(per.rows, m)).join("");
+    if (!body) return;
+    h += g.fold ? `<details class="u-fold" data-k="${g.fold}"${S.open[g.fold] ? " open" : ""}><summary>${g.title}</summary><div class="u-scr"><div class="u-sub">${g.note}</div>${body}</div></details>`
+                : `<div class="u-grp">${g.title}</div><div class="u-sub">${g.note}</div>${body}`;
   });
-  h += `<div class="u-sub">Це те, що впливає на витрати фірми. Рахується з GPS, оновлюється щоночі.</div>`;
+  h += `<div class="u-sub">Це те, що впливає на витрати фірми. Оновлюється щоночі.</div>`;
   return [h, [["back wide", "← Назад", "tomenu"]]];
 }
 function rowHtml(st){          // смужка зліва — світлофор набору: червоний — борг, синій — у роботі

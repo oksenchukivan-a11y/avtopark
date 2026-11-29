@@ -1196,6 +1196,47 @@ def test_rating_is_a_separate_screen_shared_by_all():
     asyncio.run(go())
 
 
+def test_rating_counts_crew_work_from_real_runs():
+    """Власник 29.11: у рейтингу — робота рейсу й антирейтинг (повернення, побитий товар), екіпажу — обом порівну.
+    Це рахується із справжніх зданих рейсів; навчальні й пробні не враховуються."""
+    from reys import daily, rating
+    async def go():
+        async with Drivers() as app:
+            daily.VEHICLES = dict(CARS)
+            try:
+                for who in (333, 444):
+                    await app.call("assign", id="1c:" + SHEET, to=who)
+                await app.call("start", who=333, id="1c:" + SHEET)
+                await app.call("vehicle", who=333, codes=["AA1111AA"])
+                run = (await app.call("state", who=333))[1]["run"]
+                todo = [x for x in run["stops"] if x["where"] == "route" and x["due"] > 0]
+                assert (await app.call("none", who=333, i=todo[0]["i"], reason="closed"))[1]["ok"]      # зачинено — товар повернувся
+                rid, raw = store.open_run(333)
+                raw["stops"][todo[1]["i"]]["probs"].append({"inv": "1", "kind": "dmg", "item": "флакон", "qty": 2, "cut": 150.0})
+                store.save(rid, raw)
+                await mark_all(app, 444)
+                assert (await app.call("close", who=444, daily={"boxes": 5, "ok": True}))[1]["ok"]
+                await daily.drain()
+                await app.call("start", id="demo"); await app.call("vehicle", codes=["AA1111AA"]); await mark_all(app, ME)
+                assert (await app.call("close", daily={"boxes": 1, "ok": True}))[1]["ok"]              # пробний рейс власника — не рахується
+                await daily.drain()
+                r = (await app.call("rating", who=444))[1]["rating"]
+                rows = r["periods"][0]["rows"]
+                assert len(r["periods"]) == 2 and r["periods"][0]["label"] == "за період" and len(rows) == 2    # період і цей місяць; власника немає
+                assert {(x["me"], x["runs"], x["ontime"], x["back"], x["dmg"], x["dmg_sum"]) for x in rows} == \
+                    {(True, 1, 100, 1, 1, 150.0), (False, 1, 100, 1, 1, 150.0)}                       # обом в екіпажі порівну
+                assert all(x["back100"] and x["l100"] is None and x["name"] != "?" for x in rows)
+                os.environ["REYS_RATING_FROM"] = "2999-01-01"                                         # спільний період ще не почався
+                try:
+                    r = (await app.call("rating", who=444))[1]["rating"]
+                    assert len(r["periods"]) == 1 and r["periods"][0]["label"] in rating.MONTHS
+                finally:
+                    os.environ.pop("REYS_RATING_FROM", None)
+            finally:
+                daily.VEHICLES = {}
+    asyncio.run(go())
+
+
 def test_owner_voice_fix_is_recorded_by_the_app():
     """Власник 28.11: на айфоні мікрофон у застосунку «нічого не включив» — тепер застосунок сам пише звук і шле його.
     Приймаємо лише від власника, лише звук і до двох хвилин; текст із запису дописується слідом."""
