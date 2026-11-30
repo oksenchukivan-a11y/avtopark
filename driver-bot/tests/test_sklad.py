@@ -161,7 +161,11 @@ def test_postponed_invoice_is_found_by_the_order_and_not_counted_twice():
             assert [(i["ref"], i["why"], i["from"]) for i in two["inv"]] == [("i20", "moved", "2026-11-25")]
             assert rows[("Салон Два", "debt")]["debt"] == 250.0                           # решта боргу лишилась рядком
             assert rows[("Салон Один", "debt")]["debt"] == 500.0                          # чужого боргу не чіпаємо
-            assert not [k for k in rows if k[0] in ("Салон Шість", "Свій Магазин №2")]     # самовивіз і свій магазин — ні
+            assert not [k for k in rows if k[0] == "Свій Магазин №2"]                     # свій магазин возять окремо
+            six = rows[("Салон Шість", "moved")]["inv"][0]                                # і «самовивіз», і «на понеділок»:
+            assert (six["ref"], six["check"], six["check_text"]) == ("i21", "sv_date", "перевір: св + дата")   # не губимо —
+            assert "SV" in six["tags"]                                                    # вирішить начальник складу
+            assert "check" not in two["inv"][0]
             # рейс: склад погодив — накладна лягає до точки клієнта, борг із путівки зменшується на її суму
             run = await handlers.load_run("s4")
             st = next(s for s in run["stops"] if s["name"] == "Салон Два")
@@ -179,6 +183,14 @@ def test_postponed_invoice_is_found_by_the_order_and_not_counted_twice():
             tail.add(run, [{"ref": "i40", "no": "40", "sum": 90.0, "date": "2026-11-21", "key": "c2", "name": "Салон Два",
                             "tail": "moved", "tail_from": "2026-11-21"}])
             assert [d["ref"] for d in st["debts"]] == ["i21x"]
+            # «св + дата»: склад не погодив — у рейсі це самовивіз, як і було; погодив — їде
+            six_item = [it for it in tail.waits_for(day) if it["ref"] == "i21"]
+            assert six_item and six_item[0]["check"] == "sv_date"
+            tail.add(run, six_item)
+            s6 = next(s for s in run["stops"] if s["name"] == "Салон Шість")
+            assert s6["where"] == "skip" and s6["skip_why"] == ["SV"]
+            await sklad.apply(run, {"approved": True, "clients": [{"client_ref": "c6", "inv_refs": ["i8", "i20", "i21", "i30", "i40"]}]}, live=True)
+            assert s6["where"] == "route" and "SV" not in s6["inv"][0]["tags"]
             # довезли — наступного разу її вже не пропонуємо
             st["inv"] = [i for i in st["inv"] if i["ref"] == "i20"]
             engine_given(st)

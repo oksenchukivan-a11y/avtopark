@@ -15,7 +15,7 @@ import aiohttp
 from aiohttp import web
 
 from . import build, onec, tail
-from .tags import delivery_date, short_comment, tags_of
+from .tags import CHECK_TEXT, delivery_date, short_comment, tags_of
 
 log = logging.getLogger("reys")
 ROUTE_URL = "http://127.0.0.1:8189/internal/route"
@@ -33,8 +33,11 @@ def _same(a: str, b: str) -> bool:
 
 
 def _inv(i):
-    return {"ref": i["ref"], "no": i["no"], "sum": i["sum"], "date": i.get("date", ""), "tags": list(i.get("tags") or []),
-            "comment": i.get("comment", ""), "deliver": i.get("deliver", "")}
+    out = {"ref": i["ref"], "no": i["no"], "sum": i["sum"], "date": i.get("date", ""), "tags": list(i.get("tags") or []),
+           "comment": i.get("comment", ""), "deliver": i.get("deliver", "")}
+    if i.get("check"):                                             # начальник складу має глянути сам: «св + дата»
+        out.update(check=i["check"], check_text=CHECK_TEXT.get(i["check"], i["check"]))
+    return out
 
 
 # ---------- пропозиція складу ----------
@@ -209,6 +212,8 @@ async def apply(run, appr, live=False):
                 if "DATE" in tg:                                   # менеджер писав «пізніше», а склад погодив на сьогодні
                     tg.discard("DATE")
                     inv["deliver"] = ""
+                if inv.get("check") == "sv_date":                  # «св + дата», і склад сказав: везти
+                    tg.discard("SV")
                 if "HOLD" in tg:                                   # склад передумав: накладна знову їде
                     tg.discard("HOLD")
                     freed += 1

@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from html import escape as h
 
 from . import build, engine, onec, store
-from .tags import delivery_date, short_comment, tags_of
+from .tags import check_of, delivery_date, short_comment, tags_of
 
 log = logging.getLogger("reys")
 REAL = "Document_РеализацияТоваровУслуг"
@@ -67,7 +67,7 @@ def _item(st, inv, kind, frm):
     return {"ref": inv["ref"], "no": inv["no"], "sum": engine.orig_sum(st, inv), "date": inv.get("date", ""),
             "key": st["key"], "name": st["name"], "addr": st.get("addr", ""), "manager": inv.get("manager", ""),
             "comment": inv.get("comment", ""), "tags": [t for t in inv.get("tags", []) if t != "DATE"],
-            "tail": kind, "tail_from": frm}
+            "tail": kind, "tail_from": frm, **({"check": inv["check"]} if inv.get("check") else {})}
 
 
 # ---------- а) відкладені ----------
@@ -84,8 +84,8 @@ def remember(run):
     """Відкладені накладні з путівки записуємо собі: у день доставки їх у путівці вже не буде."""
     for st in run["stops"]:
         for inv in st["inv"]:
-            if inv.get("deliver") and not {"SV", "NP"} & set(inv["tags"]):
-                wait(_item(st, inv, "moved", run["day"]), inv["deliver"], run["day"])
+            if inv.get("deliver") and "NP" not in inv["tags"] and ("SV" not in inv["tags"] or inv.get("check")):
+                wait(_item(st, inv, "moved", run["day"]), inv["deliver"], run["day"])     # «св + дата» — теж: вирішить склад
 
 
 def waits_for(day, strict=False):
@@ -111,7 +111,7 @@ async def postponed(day: date, known=()):
             "query", object=ORDER, select="Ref_Key,Date,Комментарий,СуммаДокумента,Контрагент_Key", orderby="Date", top=1000,
             filter=f"Date ge datetime'{d}T00:00:00' and Date le datetime'{d}T23:59:59' and Posted eq true")
     want = {o["Ref_Key"] for o in orders
-            if (o.get("Комментарий") or "").strip() and not {"SV", "NP"} & tags_of(o["Комментарий"])
+            if (o.get("Комментарий") or "").strip() and "NP" not in tags_of(o["Комментарий"])
             and delivery_date(o["Комментарий"], datetime.fromisoformat(o["Date"][:19]).date()) == day}
     if not want:
         return []
@@ -134,12 +134,15 @@ async def postponed(day: date, known=()):
         title = cards.get(d["Контрагент_Key"], {}).get("Description", "Клієнт без назви")
         if own_shop(title):
             continue
-        comment = order_of[d["Ref_Key"]].get("Комментарий", "")
+        order = order_of[d["Ref_Key"]]
+        comment = order.get("Комментарий", "")
         name, addr = build.split_name(title)
         out.append({"ref": d["Ref_Key"], "no": build.short_no(d["Number"]), "sum": round(d["СуммаДокумента"], 2),
                     "date": d["Date"][:10], "key": d["Контрагент_Key"], "name": name, "addr": addr,
                     "manager": agents.get(d.get("Агент_Key"), ""), "comment": short_comment(comment),
                     "tags": sorted(tags_of(comment) - {"DATE"}), "tail": "moved", "tail_from": d["Date"][:10]})
+        if "SV" in out[-1]["tags"]:                               # і «св», і день доставки — рядок не губимо, вирішить склад
+            out[-1]["check"] = check_of(comment, datetime.fromisoformat(order["Date"][:19]).date())
     return out
 
 
@@ -232,14 +235,16 @@ async def fresh(a: datetime, b: datetime, ride: date, known, kind="new", on_wait
         order = order_of.get(d["Ref_Key"])
         comment = (order or {}).get("Комментарий", "")
         tg = tags_of(comment)
-        if {"SV", "NP"} & tg:
-            continue
+        when = delivery_date(comment, datetime.fromisoformat(order["Date"][:19]).date()) if order else None
+        if "NP" in tg or ("SV" in tg and not when):
+            continue                                                       # «св» із днем доставки лишаємо: вирішить склад
         name, addr = build.split_name(cards[d["Контрагент_Key"]].get("Description", "Клієнт без назви"))
         item = {"ref": d["Ref_Key"], "no": build.short_no(d["Number"]), "sum": round(d["СуммаДокумента"], 2),
                 "date": d["Date"][:10], "key": d["Контрагент_Key"], "name": name, "addr": addr,
                 "manager": agents.get(d.get("Агент_Key"), ""), "comment": short_comment(comment), "tags": sorted(tg),
                 "tail": kind, "tail_from": d["Date"][:10]}
-        when = delivery_date(comment, datetime.fromisoformat(order["Date"][:19]).date()) if order else None
+        if "SV" in tg:
+            item["check"] = "sv_date"
         if not town[d["Контрагент_Key"]]:
             blank.append(item)                                             # місто не вказано — тільки власникові
             continue
@@ -285,6 +290,8 @@ def add(run, items):
                           "tags": sorted(set(it.get("tags") or []) - {"DATE"}), "comment": it.get("comment", ""),
                           "deliver": "", "manager": it.get("manager", ""), "tail": it["tail"],
                           "tail_from": it.get("tail_from", "")})
+        if it.get("check"):
+            st["inv"][-1]["check"] = it["check"]
         st["manager"] = st["manager"] or it.get("manager", "")
         build.classify(st)
         added.append(it)

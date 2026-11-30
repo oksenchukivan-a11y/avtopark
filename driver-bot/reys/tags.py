@@ -31,6 +31,15 @@ def tags_of(comment: str) -> set:
     return out
 
 
+CHECK_TEXT = {"sv_date": "перевір: св + дата"}
+
+
+def check_of(comment: str, ordered: date) -> str:
+    """Коментар, який програма не береться тлумачити сама. 'sv_date' — у ньому і «св» (самовивіз), і день доставки:
+    забере клієнт чи везти — вирішує начальник складу (живий рейс 30.11). Порожньо — усе однозначно."""
+    return "sv_date" if "SV" in tags_of(comment) and delivery_date(comment, ordered) is not None else ""
+
+
 def delivery_date(comment: str, ordered: date):
     """День, на який менеджер просив доставку, або None, якщо не вказано.
 

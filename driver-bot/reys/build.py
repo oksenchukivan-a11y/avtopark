@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 from .engine import OFF
 from .onec import ZERO
-from .tags import delivery_date, short_comment, tags_of
+from .tags import check_of, delivery_date, short_comment, tags_of
 
 
 # Місто в картці клієнта в 1С пишуть по-різному («Ромны», «ромны», «Л.Долина»). Зводимо до однієї української назви.
@@ -121,6 +121,8 @@ def build_run(sheet, invoices, names, agents, orders, day: date = None):
                           "date": inv["Date"][:10], "tags": sorted(tg), "comment": short_comment(comment),
                           "deliver": when.isoformat() if when and when > day else "",
                           "manager": agents.get(inv.get("Агент_Key"), "")})       # менеджер — у кожної накладної свій
+        if order and check_of(comment, _dt(order["Date"]).date()):
+            st["inv"][-1]["check"] = check_of(comment, _dt(order["Date"]).date())
         st["manager"] = st["manager"] or agents.get(inv.get("Агент_Key"), "")
     for st in stops:
         classify(st)
