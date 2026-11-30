@@ -164,10 +164,12 @@ async def fetch_items(refs, ride: date):
     return out
 
 
-async def apply(run, appr):
+async def apply(run, appr, live=False):
     """Робить рейс таким, як погодив склад: їдуть рівно погоджені накладні. Зайві з путівки стають «склад сьогодні
     не відвантажує», погоджені поза путівкою (перенесені, виписані після друку) дописуються. Повертає додане.
-    Якщо список порожній або в ньому немає жодної знайомої накладної — нічого не чіпаємо: краще путівка, ніж порожній рейс."""
+    Якщо список порожній або в ньому немає жодної знайомої накладної — нічого не чіпаємо: краще путівка, ніж порожній рейс.
+    live — рейс уже відкритий (склад погодив або змінив список після виїзду): відмічених точок не чіпаємо й точок
+    не прибираємо, щоб у водія нічого не зсунулось; те, що склад повернув у список, знову їде."""
     allow = {str(r) for c in appr.get("clients") or [] if isinstance(c, dict) for r in (c.get("inv_refs") or [])}
     have = {i["ref"] for s in run["stops"] for i in s["inv"]}
     missing = allow - have
@@ -181,21 +183,113 @@ async def apply(run, appr):
     if not (allow & have) and not items:
         log.warning("reys: погоджений список складу не збігається з путівкою %s — їдемо за путівкою", run.get("sheet_no"))
         return []
-    held = 0
+    held = freed = 0
     for st in run["stops"]:
+        if live and st.get("status"):                              # уже відмічено водієм — гроші й товар пораховано
+            continue
         for inv in st["inv"]:
             tg = set(inv["tags"])
             if inv["ref"] in allow:
                 if "DATE" in tg:                                   # менеджер писав «пізніше», а склад погодив на сьогодні
                     tg.discard("DATE")
                     inv["deliver"] = ""
-            elif not tg & {"SV", "NP", "DATE"}:
+                if "HOLD" in tg:                                   # склад передумав: накладна знову їде
+                    tg.discard("HOLD")
+                    freed += 1
+            elif not tg & {"SV", "NP", "DATE", "HOLD"}:
                 tg.add("HOLD")
                 held += 1
             inv["tags"] = sorted(tg)
         build.classify(st)
     added = tail.add(run, items)
-    run["stops"] = [s for s in run["stops"] if s.get("where") != "none"]
+    if not live:
+        run["stops"] = [s for s in run["stops"] if s.get("where") != "none"]
+    was = run.get("approved") or {}
     run["approved"] = {"by": str(appr.get("approved_by") or "")[:60], "at": str(appr.get("approved_at") or "")[:25],
-                       "held": held, "added": len(added)}
+                       "held": held + (was.get("held", 0) - freed if live else 0),
+                       "added": len(added) + (was.get("added", 0) if live else 0)}
+    if live:
+        run["_resync"] = {"added": len(added), "held": held, "freed": freed}
     return added
+
+
+# ---------- склад змінив погоджене після виїзду ----------
+
+async def refresh(day, firm, bot=None):
+    """Перечитує погоджений список і доводить до нього ВЖЕ ВІДКРИТІ рейси цієї фірми на цей день: дописує погоджене
+    поза путівкою, знімає й ставить «склад сьогодні не відвантажує». Відмічених точок не чіпає. Екіпаж дістає одне
+    повідомлення. Повертає [{run, sheet, added, held, freed}] — по рядку на рейс, у якому щось змінилось."""
+    from . import handlers as hd
+    from . import store
+    SEEN.pop((firm, str(day)), None)                               # питаємо склад наново, а не хвилинну пам'ять
+    with onec.use(firm):
+        appr = await approved(day, firm)
+        if not appr:
+            return []
+        with store.db() as c:
+            ids = [(r["id"], r["tg_id"]) for r in c.execute(
+                "SELECT id, tg_id FROM reys_runs WHERE status='open' AND COALESCE(firm, 'pk')=? AND day=? ORDER BY id", (firm, str(day)))]
+        out = []
+        for run_id, owner in ids:
+            got = None
+            for _ in range(3):                                     # водій міг щось відмітити, поки ми питали 1С
+                run = store.get(run_id)
+                if not run or run.get("demo") or run.get("snap"):
+                    break
+                added = await apply(run, appr, live=True)
+                got = run.pop("_resync", None)
+                if not got or not (got["added"] or got["held"] or got["freed"]):
+                    got = None
+                    break
+                if added:
+                    try:
+                        await hd.load_phones(run)
+                    except Exception as e:
+                        log.info("reys: телефони доданих точок не взято: %s", e)
+                try:
+                    store.save(run_id, run)
+                    break
+                except store.Stale:
+                    got = None
+            if not got:
+                continue
+            store.log(run_id, 0, "sklad", **got, invoices=[x["no"] for x in added])
+            out.append(dict(got, run=run_id, sheet=run.get("sheet_no", "")))
+            if bot and owner not in hd.trial_ids():
+                bits = ([f"додалось: {got['added']}"] if got["added"] else []) + \
+                       ([f"знову їде: {got['freed']}"] if got["freed"] else []) + \
+                       ([f"не відвантажує: {got['held']}"] if got["held"] else [])
+                names = ", ".join(sorted({x["name"] for x in added}))
+                for t in store.crew(run.get("sheet_ref", "")) or [owner]:
+                    try:
+                        hd.sent(await bot.send_message(t, "📦 <b>Склад оновив рейс</b> · " + ", ".join(bits) +
+                                                       (f"\n{tail.h(names)}" if names else ""), parse_mode="HTML"))
+                    except Exception as e:
+                        log.warning("reys: про зміну складу не повідомлено %s: %s", t, e)
+        return out
+
+
+async def http_refresh(request: web.Request):
+    """POST /internal/route_refresh?date=&firm= — служба складу кличе це, коли погоджене змінилось після виїзду."""
+    if not key():
+        return _reply({"ok": False, "msg": "зв'язок зі складом не налаштовано"}, 503)
+    if any(h in request.headers for h in ("X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Forwarded", "Via")):
+        raise web.HTTPNotFound()
+    if not _same(request.headers.get("X-Sklad-Key", ""), key()):
+        return _reply({"ok": False, "msg": "ключ не підходить"}, 403)
+    firm = request.query.get("firm", "")
+    try:
+        day = date.fromisoformat(request.query.get("date", ""))
+    except ValueError:
+        day = None
+    if firm not in onec.FIRMS or not day or abs((day - date.today()).days) > 14:
+        return _reply({"ok": False, "msg": "потрібні date=РРРР-ММ-ДД (не далі двох тижнів) і firm=pk|bk"}, 400)
+    try:
+        from .web import STATE
+        got = await refresh(day, firm, STATE.get("bot"))
+    except onec.OneCError as e:
+        return _reply({"ok": False, "msg": f"1С: {e}"}, 502)
+    except Exception:
+        log.exception("reys: оновлення відкритих рейсів (%s, %s)", firm, day)
+        return _reply({"ok": False, "msg": "рейси не оновлено"}, 500)
+    return _reply({"ok": True, "date": day.isoformat(), "firm": firm, "runs": got})

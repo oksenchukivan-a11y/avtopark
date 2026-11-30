@@ -27,6 +27,7 @@ OUT = os.environ.get("REYS_ROBOT_OUT") or os.path.join(HOME, "data", "robot")
 sys.path.insert(0, HOME)
 TMP = tempfile.mkdtemp(prefix="reys-robot-")
 os.environ["DB_PATH"] = os.path.join(TMP, "robot.db")
+os.environ["REYS_DEMO"] = "1"        # водіям навчальний рейс вимкнено (30.11); робот ходить ним у власній тимчасовій базі
 os.environ.pop("PK_MCP_URL", None)
 os.environ.pop("REYS_1C_URL", None)
 os.environ.pop("REYS_CASHIER", None)

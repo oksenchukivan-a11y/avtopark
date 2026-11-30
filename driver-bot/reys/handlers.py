@@ -60,6 +60,12 @@ def trial_ids() -> set:
 CREW_MAX = 2                 # рішення власника 27.11: путівку везе екіпаж з одного-двох водіїв, усе навпіл
 
 
+def demo_allowed(uid) -> bool:
+    """Навчальний рейс. Власник 30.11: «тест закінчився, працюємо в робочому режимі» — водіям його більше немає.
+    Лишається адміну (перевірка встановлення, нічний робот); REYS_DEMO=1 повертає його всім — коли вчитиметься новий водій."""
+    return uid == ADMIN or os.environ.get("REYS_DEMO") == "1"
+
+
 def may_open(uid, sheet_ref) -> bool:
     """Чужу путівку не відкрити: власник — будь-яку, водій — тільки ту, де він в екіпажі."""
     return uid == ADMIN or uid in store.crew(sheet_ref)
@@ -523,7 +529,8 @@ async def cmd_reys(m: Message, command: CommandObject, state: FSMContext):
         rows += [[(f"📄 {title}"[:60], f"r:sn:{stem}")] for stem, title in snaps]
     elif not onec.configured():
         text += "1С ще не підключено — можна пройти демо-рейс із вигаданими клієнтами."
-    rows.append([("🎓 Демо-рейс (вигадані клієнти)", "r:demo")])
+    if demo_allowed(m.from_user.id):
+        rows.append([("🎓 Демо-рейс (вигадані клієнти)", "r:demo")])
     await m.answer(text, reply_markup=markup(rows), parse_mode="HTML")
 
 
@@ -660,6 +667,8 @@ async def start_run(cb: CallbackQuery, run):
 
 @router.callback_query(F.data == "r:demo")
 async def cb_demo(cb: CallbackQuery):
+    if not demo_allowed(cb.from_user.id):
+        return await cb.answer("Навчального рейсу більше немає — відкривай свою путівку", show_alert=True)
     await cb.answer()
     await start_run(cb, build.demo_run(today()))
 

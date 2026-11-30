@@ -194,7 +194,8 @@ async def menu(uid, day=None, quick=False):
     if admin:
         sheets += [{"id": "sn:" + stem, "title": title} for stem, title in hd.snapshots()]
     run_id, run = store.open_run(uid)
-    out = {"sheets": sheets, "note": note, "locked": bool(run and engine.has_marks(run) and not admin)}
+    out = {"sheets": sheets, "note": note, "locked": bool(run and engine.has_marks(run) and not admin),
+           "demo": os.environ.get("REYS_DEMO") == "1"}      # кнопка навчального рейсу — лише коли його ввімкнено для всіх
     if daily.enabled():
         out["late"] = daily.late(uid)                             # касу здано, а на пошту ще поїде — дописує тут
     out["rating"] = rating.view(uid) is not None                  # є що показати — в меню з'являється кнопка «Рейтинг»
@@ -279,6 +280,8 @@ async def a_assign(uid, a):
 async def a_start(uid, a):
     what, admin = str(a.get("id", "")), uid == hd.ADMIN
     if what == "demo":
+        if not hd.demo_allowed(uid):
+            raise Bad("Навчального рейсу більше немає — відкривай свою путівку в «Маршрутах»")
         run = build.demo_run(hd.today())
     elif what.startswith("sn:") and admin:
         run = hd.load_snapshot(what[3:])
@@ -886,6 +889,7 @@ def make_app() -> web.Application:
     app = web.Application(client_max_size=VOICE_MAX + 4096)
     app.router.add_post("/voice", voice)
     app.router.add_get("/internal/route_proposal", sklad.http_proposal)
+    app.router.add_post("/internal/route_refresh", sklad.http_refresh)
     app.router.add_get("/", page)
     app.router.add_post("/api", api)
     app.router.add_get("/t/{n}", dial)

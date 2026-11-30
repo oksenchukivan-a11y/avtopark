@@ -80,6 +80,12 @@ def test_proposal_endpoint_is_for_the_warehouse_only():
                     onec.call = spy
                     r = await ask("date=2026-11-25&firm=bk", **{"X-Sklad-Key": KEY})
                     assert r.status == 200 and (await r.json())["firm"] == "bk" and set(seen) == {"bk"} and onec.firm() == "pk"
+                    # оновлення відкритих рейсів — тією самою дорогою: лише склад, лише зсередини
+                    push = lambda **h: client.post("/internal/route_refresh?date=2026-11-25&firm=pk", headers=h)   # noqa: E731
+                    assert (await push()).status == 403 and (await push(**{"X-Sklad-Key": KEY, "Via": "1.1 proxy"})).status == 404
+                    assert (await client.get("/internal/route_refresh?date=2026-11-25&firm=pk", headers={"X-Sklad-Key": KEY})).status == 405
+                    r = await push(**{"X-Sklad-Key": KEY})
+                    assert r.status == 200 and (await r.json()) == {"ok": True, "date": "2026-11-25", "firm": "pk", "runs": []}
                 finally:
                     sklad.date = keep
             finally:
@@ -123,6 +129,54 @@ def test_driver_rides_what_the_warehouse_approved():
                 n = len(asked)
                 await handlers.load_run("s3")
                 assert len(asked) == n                                                # хвилину склад удруге не турбуємо
+            finally:
+                await srv.close()
+    asyncio.run(go())
+
+
+def test_open_run_follows_the_warehouse_after_departure():
+    """Живий запуск 30.11: склад дописав накладні, коли рейс уже їхав, і їх довелось вносити в рейс руками.
+    Тепер відкритий рейс доводиться до погодженого сам: дописане їде, зняте — «склад не відвантажує», відмічене не чіпаємо."""
+    from reys import engine, store
+    async def go():
+        with Sklad() as f:
+            answer = [None]
+            async def route(request):
+                return aioweb.json_response(answer[0])
+            app = aioweb.Application(); app.router.add_get("/internal/route", route)
+            srv = TestServer(app); await srv.start_server()
+            try:
+                os.environ["SKLAD_ROUTE_URL"] = str(srv.make_url("/internal/route"))
+                os.environ["SKLAD_INTERNAL_KEY"] = KEY
+                day = dt.date(2026, 11, 25)
+                appr = lambda *refs: {"approved": True, "approved_by": "Начальник складу", "approved_at": "2026-11-25T08:40:00",  # noqa: E731
+                                      "clients": [{"client_ref": "x", "inv_refs": list(refs)}]}
+                answer[0] = appr("i8")
+                run = await handlers.load_run("s3")
+                assert refs(run) == {"Салон Три": [("i8", "")]} and "_resync" not in run
+                rid = store.create(333, run)
+                assert await sklad.refresh(day, "pk") == []                             # нічого не змінилось — рейс не чіпаємо
+                add_invoice(f, "i10", "c1", "2026-11-24T16:00:00", 100, "набрати")
+                answer[0] = appr("i8", "i10")                                           # склад дописав накладну після виїзду
+                got = await sklad.refresh(day, "pk")
+                assert [(g["run"], g["added"], g["held"], g["freed"]) for g in got] == [(rid, 1, 0, 0)]
+                run = store.get(rid)
+                assert refs(run) == {"Салон Три": [("i8", "")], "Салон Один": [("i10", "new")]} and "_resync" not in run
+                assert await sklad.refresh(day, "pk") == []                             # повторний виклик нічого не дублює
+                answer[0] = appr("i10")                                                 # зняв i8
+                assert [(g["held"], g["freed"]) for g in await sklad.refresh(day, "pk")] == [(1, 0)]
+                assert refs(store.get(rid), "skip") == {"Салон Три": [("i8", "")]}
+                answer[0] = appr("i8", "i10")                                           # і повернув
+                assert [(g["held"], g["freed"]) for g in await sklad.refresh(day, "pk")] == [(0, 1)]
+                run = store.get(rid)
+                assert refs(run) == {"Салон Три": [("i8", "")], "Салон Один": [("i10", "new")]}
+                engine.mark_given(next(s for s in run["stops"] if s["name"] == "Салон Один"), 333)
+                store.save(rid, run)
+                answer[0] = appr("i8")                                                  # зняв те, що водій уже віддав — пізно
+                assert await sklad.refresh(day, "pk") == []
+                one = next(s for s in store.get(rid)["stops"] if s["name"] == "Салон Один")
+                assert one["status"] and "HOLD" not in one["inv"][0]["tags"]
+                assert await sklad.refresh(day, "bk") == [] and await sklad.refresh(dt.date(2026, 11, 26), "pk") == []
             finally:
                 await srv.close()
     asyncio.run(go())

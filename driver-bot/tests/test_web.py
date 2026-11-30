@@ -446,6 +446,7 @@ class Drivers:
     async def __aenter__(self):
         os.environ["REYS_TESTERS"] = "333,444"
         os.environ["REYS_HOURS"] = "0-24"
+        os.environ["REYS_DEMO"] = "1"            # ці перевірки ходять навчальним рейсом і за водіїв; вимкнений — окремим тестом
         self.app = await App().__aenter__()
         self._onec = (web.onec.URL, handlers.list_sheets, handlers.load_run, handlers.sheet_cities)
         web.onec.URL = "http://stub"
@@ -471,6 +472,7 @@ class Drivers:
         web.onec.URL, handlers.list_sheets, handlers.load_run, handlers.sheet_cities = self._onec
         os.environ.pop("REYS_TESTERS", None)
         os.environ.pop("REYS_HOURS", None)
+        os.environ.pop("REYS_DEMO", None)
         await self.app.__aexit__(*a)
 
 
@@ -521,6 +523,24 @@ def test_open_run_with_marks_is_not_dropped():
             assert j["ok"] and j["run"]["totals"]["cash"] == 0
             with store.db() as c:
                 assert c.execute("SELECT COUNT(*) n FROM reys_events WHERE action='drop'").fetchone()["n"] == 1
+    asyncio.run(go())
+
+
+def test_training_run_is_gone_for_drivers():
+    """Власник 30.11: «прибирай взагалі навчальний рейс… тест закінчився, працюємо в робочому режимі»."""
+    async def go():
+        async with Drivers() as app:
+            os.environ.pop("REYS_DEMO")                                                         # як на сервері
+            await app.call("assign", id="1c:" + SHEET, to=333)
+            j = (await app.call("start", who=333, id="demo"))[1]
+            assert not j["ok"] and "Навчального рейсу більше немає" in j["msg"] and j["run"] is None
+            assert (await app.call("menu", who=333))[1]["menu"]["demo"] is False                # кнопки в меню немає — ні водієві,
+            assert (await app.call("menu"))[1]["menu"]["demo"] is False                         # ні власникові
+            assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"]                # справжня путівка — як і була
+            assert (await app.call("start", id="demo"))[1]["ok"]                                # адмін може (перевірка встановлення)
+            os.environ["REYS_DEMO"] = "1"                                                       # новий водій вчиться — вмикається назад
+            assert (await app.call("menu", who=444))[1]["menu"]["demo"] is True
+            assert (await app.call("start", who=444, id="demo"))[1]["ok"]
     asyncio.run(go())
 
 
