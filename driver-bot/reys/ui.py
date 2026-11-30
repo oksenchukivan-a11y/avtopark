@@ -10,7 +10,8 @@ from . import store
 from .tags import LABELS, driver_comment
 from .view import mgr_view
 
-SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує"}
+SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує",
+            "NOLOAD": "товару нема в машині"}
 
 
 def dm(iso: str) -> str:

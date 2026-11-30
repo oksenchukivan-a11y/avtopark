@@ -378,6 +378,60 @@ async def a_none(uid, a):
     return {}
 
 
+async def a_noload(uid, a):
+    """Водій (живий рейс 30.11): «у путівці вони є, а по факту ми їх не веземо — товару в нас немає». Склад погодив
+    накладну, але в машину не поклав. Вона стає «не їде сьогодні», точка не висить, власник і склад дізнаються,
+    а накладна сама потрапить у пропозицію наступного дня. Це не повернення і не «не забрав гроші»."""
+    run_id, run = _run(uid)
+    st = _stop(run, a, free=True)
+    riding = engine.riding(st)
+    want = {str(r) for r in a["refs"]} if isinstance(a.get("refs"), list) else {i["ref"] for i in riding}
+    picked = [i for i in riding if i["ref"] in want]
+    if not picked:
+        raise Bad("Познач накладні, яких немає в машині")
+    trial = bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids())
+    nxt = tail.next_workday(run["day"])
+    for inv in picked:
+        if not trial:                                    # пробний рейс у завтрашню пропозицію нічого не кладе
+            tail.wait(tail._item(st, inv, "back", run["day"]), nxt, run["day"])
+        inv["tags"] = sorted(set(inv["tags"]) | {"NOLOAD"})
+    build.classify(st)
+    total = round(sum(i["sum"] for i in picked), 2)
+    store.log(run_id, uid, "noload", stop=st["name"], invoices=[i["no"] for i in picked], sum=total)
+    returns.noload(uid, run_id, run, st, picked, nxt, trial=trial)
+    store.save(run_id, run)
+    bot = STATE["bot"]
+    if bot and hd.ADMIN and not trial:
+        try:
+            who = store.known_people().get(uid) or str(uid)
+            nos = ", ".join("№ " + i["no"] for i in picked)
+            await bot.send_message(hd.ADMIN, f"📦 <b>Товару нема в машині</b> · {ui.h(view.run_view(run)['title'])}\n"
+                                             f"{ui.h(st['name'])}: {nos} · {engine.money(total)}\n{ui.h(who)} · "
+                                             f"перенесено на {nxt:%d.%m}", parse_mode="HTML")
+        except Exception as e:
+            log.warning("reys: про «товару нема в машині» власникові не повідомлено: %s", e)
+    return {"n": len(picked)}
+
+
+async def a_noload_undo(uid, a):
+    """Товар знайшовся: накладна повертається в рейс."""
+    run_id, run = _run(uid)
+    st = _stop(run, a, free=True)
+    back = [i for i in st["inv"] if "NOLOAD" in i["tags"] and (not a.get("ref") or i["ref"] == str(a.get("ref")))]
+    if not back:
+        raise Bad("Тут немає накладних з позначкою «нема в машині»")
+    trial = bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids())
+    for inv in back:
+        inv["tags"] = sorted(set(inv["tags"]) - {"NOLOAD"})
+        if not trial:
+            tail.unwait(inv["ref"])
+    build.classify(st)
+    store.log(run_id, uid, "noload_undo", stop=st["name"], invoices=[i["no"] for i in back])
+    returns.noload(uid, run_id, run, st, back, run["day"], trial=trial, cancel=True)
+    store.save(run_id, run)
+    return {"n": len(back)}
+
+
 async def a_fix(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a)
@@ -775,7 +829,7 @@ async def after_close(uid, run, who):
 ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assign, "open": a_open,
            "all": _quick(engine.pay_all, "all"), "today": _quick(engine.pay_today, "tod"),
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
-           "fix": a_fix, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
+           "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
            "post": a_post, "post_late": a_post_late, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
 

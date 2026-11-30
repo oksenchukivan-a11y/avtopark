@@ -526,6 +526,55 @@ def test_open_run_with_marks_is_not_dropped():
     asyncio.run(go())
 
 
+def test_driver_marks_goods_that_were_not_loaded():
+    """Водій 30.11: «у путівці вони є, а по факту ми їх не веземо — товару в нас немає». Накладна перестає їхати,
+    точка не висить, власник і склад дізнаються, а завтра вона сама в списку перенесених. Скасувати можна."""
+    from reys import returns, tail
+    async def go():
+        async with Drivers() as app:
+            got = []
+            returns.ON_NOLOAD = got.append
+            try:
+                await app.call("assign", id="1c:" + SHEET, to=333)
+                run = (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]
+                st = next(s for s in run["stops"] if s["where"] == "route" and s["ride"])
+                left, ref = run["totals"]["left"], st["ride"][0]["ref"]
+                assert not (await app.call("noload", who=333, i=st["i"], refs=["чужа"]))[1]["ok"]
+                before = len(app.tg.session.sent)
+                j = (await app.call("noload", who=333, i=st["i"], refs=[ref]))[1]
+                assert j["ok"] and j["n"] == 1
+                now = j["run"]["stops"][st["i"]]
+                gone = [w for w in now["wait"] if w["ref"] == ref]
+                assert gone and gone[0]["noload"] and gone[0]["why"] == "товару нема в машині"
+                if len(st["ride"]) == 1:                                                   # єдина накладна — точка вже не висить
+                    assert now["where"] == "skip" and j["run"]["totals"]["left"] == left - 1
+                boss = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == ME]
+                assert len(boss) == 1 and "Товару нема в машині" in boss[0] and st["name"] in boss[0]
+                await asyncio.sleep(0)
+                assert [(e["kind"], e["items"][0]["inv_ref"], e["test"]) for e in got] == [("noload", ref, 0)]
+                nxt = tail.next_workday(handlers.today())
+                assert got[0]["next_day"] == nxt.isoformat() and nxt.weekday() < 5
+                assert [it["ref"] for it in tail.waits_for(nxt)] == [ref]                  # завтра — серед перенесених
+                assert "NOLOAD" not in tail.waits_for(nxt)[0]["tags"] and tail.waits_for(nxt)[0]["tail"] == "back"
+                # товар знайшовся — назад у рейс, із завтрашнього списку зникає, складу — скасування
+                j = (await app.call("noload_undo", who=333, i=st["i"]))[1]
+                assert j["ok"] and j["run"]["stops"][st["i"]]["where"] == "route" and j["run"]["totals"]["left"] == left
+                await asyncio.sleep(0)
+                assert tail.waits_for(nxt) == [] and got[-1]["kind"] == "noload_cancel"
+                assert not (await app.call("noload_undo", who=333, i=st["i"]))[1]["ok"]
+                # пробний рейс власника: позначка працює, але ні повідомлень, ні завтрашнього списку
+                trial = (await app.call("start", id="1c:" + OTHER))[1]["run"]
+                ts = next(s for s in trial["stops"] if s["where"] == "route" and s["ride"])
+                before, n = len(app.tg.session.sent), len(got)
+                assert (await app.call("noload", i=ts["i"]))[1]["ok"]
+                await asyncio.sleep(0)
+                assert tail.waits_for(nxt) == [] and got[n:] and got[-1]["test"] == 1
+                assert not [m for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and "нема в машині" in m.text]
+            finally:
+                returns.ON_NOLOAD = None
+    asyncio.run(go())
+
+
 def test_training_run_is_gone_for_drivers():
     """Власник 30.11: «прибирай взагалі навчальний рейс… тест закінчився, працюємо в робочому режимі»."""
     async def go():

@@ -22,7 +22,7 @@ def money(x: float) -> str:
     return s.replace(",", " ").replace(".", ",") + " ₴"
 
 
-OFF = ("SV", "NP", "DATE", "HOLD")      # з цими позначками накладна сьогодні не їде; HOLD — склад не погодив її на цей день
+OFF = ("SV", "NP", "DATE", "HOLD", "NOLOAD")      # з цими позначками накладна сьогодні не їде; HOLD — склад не погодив її на цей день
 
 
 def riding(st):

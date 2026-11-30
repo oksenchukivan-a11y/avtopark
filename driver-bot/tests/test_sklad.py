@@ -264,6 +264,15 @@ def test_open_run_follows_the_warehouse_after_departure():
                 assert await sklad.refresh(day, "pk") == []
                 one = next(s for s in store.get(rid)["stops"] if s["name"] == "Салон Один")
                 assert one["status"] and "HOLD" not in one["inv"][0]["tags"]
+                # водій сам відмітив «товару нема в машині» — склад це повторним погодженням не скасовує
+                run = store.get(rid)
+                three = next(s for s in run["stops"] if s["name"] == "Салон Три")
+                three["inv"][0]["tags"] = sorted(set(three["inv"][0]["tags"]) - {"HOLD"} | {"NOLOAD"})
+                tail.build.classify(three)
+                store.save(rid, run)
+                answer[0] = appr("i8", "i10")
+                assert await sklad.refresh(day, "pk") == []
+                assert refs(store.get(rid), "skip") == {"Салон Три": [("i8", "")]}
                 assert await sklad.refresh(day, "bk") == [] and await sklad.refresh(dt.date(2026, 11, 26), "pk") == []
             finally:
                 await srv.close()

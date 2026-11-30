@@ -66,7 +66,7 @@ def label(inv) -> str:
 def _item(st, inv, kind, frm):
     return {"ref": inv["ref"], "no": inv["no"], "sum": engine.orig_sum(st, inv), "date": inv.get("date", ""),
             "key": st["key"], "name": st["name"], "addr": st.get("addr", ""), "manager": inv.get("manager", ""),
-            "comment": inv.get("comment", ""), "tags": [t for t in inv.get("tags", []) if t != "DATE"],
+            "comment": inv.get("comment", ""), "tags": [t for t in inv.get("tags", []) if t not in ("DATE", "HOLD", "NOLOAD")],
             "tail": kind, "tail_from": frm, **({"check": inv["check"]} if inv.get("check") else {})}
 
 
@@ -78,6 +78,19 @@ def wait(item, deliver_day, from_day):
         c.execute("INSERT INTO reys_wait(inv_ref, deliver_day, from_day, item, ts) VALUES(?,?,?,?,?) "
                   "ON CONFLICT(inv_ref) DO UPDATE SET deliver_day=excluded.deliver_day, item=excluded.item",
                   (item["ref"], str(deliver_day), str(from_day), json.dumps(item, ensure_ascii=False), store.now()))
+
+
+def unwait(inv_ref):
+    with store.db() as c:
+        c.execute("DELETE FROM reys_wait WHERE inv_ref=?", (inv_ref,))
+
+
+def next_workday(day) -> date:
+    """Наступний день, коли возять (сб, нд не возять)."""
+    d = date.fromisoformat(str(day)[:10]) + timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
 
 
 def remember(run):

@@ -33,6 +33,32 @@ def _fire(evt):
     task.add_done_callback(daily.TASKS.discard)
 
 
+ON_NOLOAD = None                         # функція бота: склад погодив накладну, а в машину її не поклав
+
+
+def noload(uid, run_id, run, st, invs, next_day, trial=False, cancel=False):
+    """Водій відмітив «товару нема в машині» (або скасував). Склад дізнається одразу; збій складу водія не зупиняє."""
+    if not ON_NOLOAD or not invs:
+        return
+    evt = dict(_base(uid, run_id, run, st, trial), id=f"{run_id}:nl:{invs[0]['ref']}",
+               kind="noload_cancel" if cancel else "noload", client_ref=st.get("key", ""), next_day=str(next_day),
+               items=[{"inv_no": i["no"], "inv_ref": i["ref"], "sum": i["sum"]} for i in invs])
+
+    async def run_hook():
+        try:
+            out = ON_NOLOAD(evt)
+            if inspect.isawaitable(out):
+                await out
+        except Exception as e:
+            log.warning("reys: про «товару нема в машині» складу не повідомлено (%s): %s", evt["id"], e)
+    try:
+        task = asyncio.get_running_loop().create_task(run_hook())
+    except RuntimeError:
+        return
+    daily.TASKS.add(task)
+    task.add_done_callback(daily.TASKS.discard)
+
+
 def _base(uid, run_id, run, st, trial):
     title = "Навчальний рейс" if run.get("demo") else (run.get("title") or f"Рейс {run.get('day', '')}")
     return {"ts": store.now(), "driver": store.known_people().get(uid) or str(uid), "run_title": title,

@@ -217,7 +217,7 @@ async def apply(run, appr, live=False):
                 if "HOLD" in tg:                                   # склад передумав: накладна знову їде
                     tg.discard("HOLD")
                     freed += 1
-            elif not tg & {"SV", "NP", "DATE", "HOLD"}:
+            elif not tg & {"SV", "NP", "DATE", "HOLD", "NOLOAD"}:     # «нема в машині» відмітив водій — не чіпаємо
                 tg.add("HOLD")
                 held += 1
             inv["tags"] = sorted(tg)

@@ -5,7 +5,8 @@ from . import engine as e
 from . import store, tail
 from .tags import LABELS, driver_comment
 
-SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує"}
+SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує",
+            "NOLOAD": "товару нема в машині"}
 
 
 def dm(iso: str) -> str:
@@ -57,7 +58,8 @@ def stop_view(st, i, people):
     for inv in st["inv"]:
         why = [SKIP_WHY[t] for t in e.OFF if t in inv["tags"]]
         if why:
-            wait.append({"no": inv["no"], "sum": inv["sum"], "why": why[0], "when": dm(inv.get("deliver", ""))})
+            wait.append({"no": inv["no"], "sum": inv["sum"], "why": why[0], "when": dm(inv.get("deliver", "")),
+                         "ref": inv["ref"], "noload": "NOLOAD" in inv["tags"]})      # «нема в машині» водій може скасувати
     mgrs = [mgr_view(n, people) for n in e.managers(st)]
     many = len(mgrs) > 1
     mgr = mgrs[0]["name"] if mgrs else ""
