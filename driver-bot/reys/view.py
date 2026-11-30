@@ -95,7 +95,8 @@ def run_view(run):
     title = "Демо-рейс" if run.get("demo") else (run.get("title") or f"Рейс {dm(run['day'])}")
     names = store.known_people()
     team = [] if run.get("demo") or run.get("snap") else store.crew(run.get("sheet_ref", ""))
-    return {"title": title, "demo": bool(run.get("demo")), "closed": bool(run.get("closed")),
+    return {"title": title, "demo": bool(run.get("demo")), "trial": bool(run.get("demo") or run.get("snap")),
+            "closed": bool(run.get("closed")),
             "crew": [names.get(t, str(t)) for t in team], "ver": run.get("_ver", 0),
             "vehicles": run.get("vehicles") or [], "post": run.get("post") or None,
             "stops": stops, "order": order, "left_sum": left, "totals": t,

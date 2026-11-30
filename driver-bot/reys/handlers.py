@@ -568,7 +568,7 @@ async def msg_damage_photo(m: Message):
     row = next(iter(daily.rows(run_id=run_id)), {})
     daily.set_photo(uid, run_id, file_id)
     car, desc = row.get("damage_vehicle") or "", row.get("damage_desc") or ""
-    if daily.ON_PHOTO:
+    if daily.ON_PHOTO and not row.get("test"):              # фото з пробного рейсу далі бота не йде
         try:
             got = daily.ON_PHOTO(m.bot, uid, file_id, car, desc)
             if hasattr(got, "__await__"):

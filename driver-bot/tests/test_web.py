@@ -138,7 +138,7 @@ def test_full_run_through_app():
             sent = app.tg.session.sent[before:]
             assert any(isinstance(m, DeleteMessage) for m in sent)                    # чат чистий
             report = [m for m in sent if isinstance(m, SendMessage) and m.chat_id == 777]
-            assert len(report) == 1 and "здано" in report[0].text                     # підсумок — касиру
+            assert report == [] and j["done"]["trial"] is True                        # рейс власника пробний: касиру нічого
             prev = [m for m in sent if isinstance(m, SendMessage) and m.chat_id == ME]      # звіт менеджерам — приклад власникові
             mgr = [m for m in prev if m.text.startswith("🚚")]
             assert prev[0].text.startswith("👁") and len(mgr) == int(prev[0].text.rsplit("· ", 1)[1]) >= 2
@@ -806,9 +806,25 @@ def test_crew_rules_and_trial_runs():
             for s in run["stops"]:
                 if s["where"] == "route":
                     await app.call("all" if s["due"] > 0 else "given", i=s["i"])
+            os.environ["REYS_CASHIER"] = "777"
+            before = len(app.tg.session.sent)
+            assert run["trial"] is True                                                           # плашка «Пробно» на екрані
             assert (await app.call("close"))[1]["ok"]
+            assert not [m for m in app.tg.session.sent[before:] if getattr(m, "chat_id", None) == 777]   # пробний — касиру ні слова
             await app.call("assign", id="1c:" + OTHER, to=333)
-            assert (await app.call("start", who=333, id="1c:" + OTHER))[1]["ok"]
+            got = (await app.call("start", who=333, id="1c:" + OTHER))[1]
+            assert got["ok"] and got["run"]["trial"] is False
+            # справжній рейс водія: підсумок касиру йде, як і раніше
+            for s in got["run"]["stops"]:
+                if s["where"] == "route":
+                    await app.call("all" if s["due"] > 0 else "given", who=333, i=s["i"])
+            before = len(app.tg.session.sent)
+            assert (await app.call("close", who=333))[1]["ok"]
+            cash = [m for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == 777]
+            assert len(cash) == 1 and "здано" in cash[0].text and "Пробно" not in cash[0].text
+            os.environ.pop("REYS_CASHIER")
+            run = (await app.call("start", who=333, id="1c:" + OTHER))[1]                         # здану путівку вдруге не відкрити
+            assert not run["ok"]
             assert (await app.call("state", who=444))[1]["run"] is None                          # сторонній у рейс не потрапляє
             os.environ["REYS_PREVIEW"] = "444"
             try:
@@ -1106,7 +1122,18 @@ def test_day_report_is_filled_at_cash_handover_and_split_for_crew():
                 assert (await app.call("menu"))[1]["menu"]["late"] == []
                 assert not (await app.call("post_late", run=3, sent=1, received=1))[1]["ok"]
                 assert len(sent_rows) == 1 and daily.rows(run_id=3)[0]["boxes_sent"] == 0
-                assert len(daily.rows(day=handlers.today())) == 4
+                assert len(daily.rows(day=handlers.today())) == 3                  # зведення дня — без навчальних і пробних
+                assert len(daily.rows(day=handlers.today(), with_test=True)) == 4
+                # власник 30.11: «мої клацання нікуди не впливають» — фото пошкодження з пробного рейсу далі бота не йде
+                await app.call("start", id="demo")
+                await app.call("vehicle", codes=["AA1111AA"])
+                await mark_all(app, ME)
+                assert (await app.call("close", daily={"boxes": 1, "ok": False, "desc": "проба пера"}))[1]["ok"]
+                await daily.drain()
+                shot = Message(message_id=7002, date=dt.datetime.now(), chat=Chat(id=ME, type="private"),
+                               from_user=app.tg.user(ME), photo=[PhotoSize(file_id="F2", file_unique_id="u2", width=9, height=9)])
+                await app.tg.dp.feed_update(app.tg.bot, Update(update_id=7002, message=shot))
+                assert len(photos) == 1 and len(sent_rows) == 1                    # ні фото, ні рядка у старий звіт
             finally:
                 os.environ.pop("REYS_TO_REPORTS", None)
                 daily.VEHICLES, daily.KM_FOR, daily.TO_REPORTS, daily.ON_PHOTO = {}, None, None, None

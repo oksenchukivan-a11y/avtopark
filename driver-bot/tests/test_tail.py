@@ -262,3 +262,18 @@ def test_history_counts_what_tail_would_have_added():
             with store.db() as c:
                 assert c.execute("SELECT COUNT(*) n FROM reys_wait").fetchone()["n"] == 0   # перевірка в базу не пише
     asyncio.run(go())
+
+
+def test_urgent_orders_never_land_in_the_owners_trial_run():
+    """Власник 30.11: «мої клацання нікуди ні на що не впливають». Пробний рейс власника відкрито пізніше за рейс водія —
+    термінове дозамовлення все одно шукає рейс водія, а не пробу."""
+    store.DB_PATH = os.path.join(tempfile.mkdtemp(), "t.db")
+    store.init()
+    tail.init()
+    day = dt.date.today().isoformat()
+    mk = lambda ref: {"sheet_ref": ref, "sheet_no": "1", "day": day, "stops": [], "expenses": [], "closed": False, "tailable": True}  # noqa: E731
+    driver = store.create(333, mk("s-1"))
+    store.create(111, mk("s-1"))                                         # пізніший — пробний рейс власника
+    assert tail._open_city_run()[0] != driver                            # без фільтра взявся б пробний
+    assert tail._open_city_run(ignore={111})[0] == driver
+    assert tail._open_city_run(ignore={111, 333}) == (None, None)

@@ -680,7 +680,7 @@ async def a_close(uid, a, who=""):
     d = run.get("daily") or {}                           # «ще поїдеш на пошту?» — лише у справжньому рейсі й поки пошту не вписано
     late_run = run_id if d and not (d.get("sent") or d.get("received")) and any(x["run"] == run_id for x in daily.late(uid)) else None
     return {"done": {"hand": t["hand"], "cash": t["cash"], "spent": t["spent"], "unpaid": t["unpaid"],
-                     "title": v["title"], "crew": v["crew"], "run": late_run,
+                     "title": v["title"], "crew": v["crew"], "run": late_run, "trial": v["trial"],
                      "firms": [await firm_card(uid, f, hd.today()) for f in firms()] if len(firms()) > 1 else None},
             "run": None}
 
@@ -721,6 +721,7 @@ async def after_close(uid, run, who):
                 log.info("reys: кнопку рейсу не прибрано: %s", e)
             store.set_screen(t, None, None)
     name = " + ".join(names.get(t) or (who if t == uid else str(t)) for t in team)
+    trial = uid in hd.trial_ids()                        # власник 30.11: «мої клацання нікуди ні на що не впливають»
     d = run.get("daily") or {}
     if d and not d["ok"]:                                # фото пошкодження — у чаті, як у старому звіті
         try:
@@ -729,7 +730,7 @@ async def after_close(uid, run, who):
                                            parse_mode="HTML"))
         except Exception as e:
             log.warning("reys: прохання про фото не надіслано: %s", e)
-        if hd.ADMIN and hd.ADMIN != uid and not run.get("demo"):     # як у старому звіті: власник дізнається одразу,
+        if hd.ADMIN and hd.ADMIN != uid and not run.get("demo") and not trial:     # як у старому звіті: власник дізнається одразу,
             try:                                                     # а не коли (і якщо) водій надішле фото
                 await bot.send_message(hd.ADMIN, f"⚠️ <b>Пошкодження авто {car}</b>\n{name}: {d['damage_desc']}",
                                        parse_mode="HTML")
@@ -758,10 +759,12 @@ async def after_close(uid, run, who):
         daily.TASKS.add(task)
         task.add_done_callback(daily.TASKS.discard)
     # Підсумок справжнього рейсу має хтось отримати. Касира не вписано — отримує власник.
-    to = hd.ids_from_env("REYS_CASHIER") or ({hd.ADMIN} if hd.ADMIN else set())
+    # Пробний рейс касиру не йде ніколи: підсумок бачить лише власник, із позначкою «Пробно».
+    to = ({hd.ADMIN} if hd.ADMIN else set()) if trial else (hd.ids_from_env("REYS_CASHIER") or ({hd.ADMIN} if hd.ADMIN else set()))
     for cid in to - {uid}:
         try:
-            await fold.send(bot, cid, *ui.report_parts(run, name))
+            head, parts = ui.report_parts(run, name)
+            await fold.send(bot, cid, ("🧪 <b>Пробно — нікуди не пішло</b>\n" if trial else "") + head, parts)
         except Exception as e:
             log.warning("reys: підсумок рейсу %s не надіслано: %s", cid, e)
 
@@ -836,6 +839,10 @@ async def answer(act, fn, uid, args, name):
             out["run"]["day_report"] = daily.need(uid, run, uid in hd.trial_ids())
             out["run"]["day_wide"] = len(firms()) > 1 and out["run"]["day_report"] == "ask" and not run.get("demo") and \
                 bool(daily.cars_today(uid, run.get("day")))
+    if out.get("run"):                                    # плашка «Пробно»: навчальний, знімок або рейс власника по справжній путівці
+        out["run"]["trial"] = bool(out["run"].get("trial") or uid in hd.trial_ids())
+    if out.get("done"):
+        out["done"]["trial"] = bool(out["done"].get("trial") or uid in hd.trial_ids())
     out["cfg"] = {"call": os.environ.get("REYS_CALL", "link"), "daily": daily.enabled(), "admin": uid == hd.ADMIN,
                   "vehicles": daily.vehicles_view() if daily.enabled() else []}
     out["firm"] = onec.firm()

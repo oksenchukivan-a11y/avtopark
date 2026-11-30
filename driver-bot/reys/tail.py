@@ -248,10 +248,14 @@ async def extend(run, printed: datetime, ride: date, ignore=()):
 
 # ---------- дозамовлення, поки рейс відкритий ----------
 
-def _open_city_run():
+def _open_city_run(ignore=()):
+    """Відкритий міський рейс, куди додавати термінове. Пробний рейс власника (ignore) не рахується:
+    інакше дозамовлення лягло б у його пробу, а не водієві."""
     with store.db() as c:
-        rows = c.execute("SELECT id FROM reys_runs WHERE status='open' ORDER BY id DESC").fetchall()
+        rows = c.execute("SELECT id, tg_id FROM reys_runs WHERE status='open' ORDER BY id DESC").fetchall()
     for r in rows:
+        if r["tg_id"] in ignore:
+            continue
         run = store.get(r["id"])
         if run and run.get("tailable") and not run.get("demo"):
             return r["id"], run
@@ -264,7 +268,7 @@ async def tick(bot=None, now=None, ignore=()):
     now = now or datetime.now()
     if not enabled() or not 9 <= now.hour < 18:
         return []
-    run_id, run = _open_city_run()
+    run_id, run = _open_city_run(ignore)
     if not run:
         return []
     done, _ = past(ignore)

@@ -239,13 +239,15 @@ def write(run_id, run, team, test):
     return rows
 
 
-def rows(day=None, run_id=None):
-    """Рядки звіту: за день (для вечірньої звірки зі старим звітом) або за рейс."""
+def rows(day=None, run_id=None, with_test=False):
+    """Рядки звіту: за день (для вечірньої звірки зі старим звітом) або за рейс.
+    За день — лише справжні рейси: навчальні й пробні (test=1) у зведення не йдуть; with_test=True — показати й їх."""
     with store.db() as c:
         if run_id is not None:
             got = c.execute("SELECT * FROM reys_daily WHERE run_id=? ORDER BY km_owner DESC, tg_id", (run_id,))
         else:
-            got = c.execute("SELECT * FROM reys_daily WHERE day=? ORDER BY run_id, km_owner DESC", (str(day),))
+            got = c.execute("SELECT * FROM reys_daily WHERE day=? AND (? OR COALESCE(test, 0)=0) ORDER BY run_id, km_owner DESC",
+                            (str(day), 1 if with_test else 0))
         return [dict(r) for r in got]
 
 

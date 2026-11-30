@@ -958,7 +958,9 @@ function render(keep){
   if (S.scr === "list" && S.cfg.daily && S.run && !(S.run.vehicles || []).length) S.scr = "veh";   // спершу — яким авто
   const y = keep ? window.scrollY : 0, focus = keep && document.activeElement && document.activeElement.id === "sum";
   const [html, dock] = V[S.scr]();
-  $("main").innerHTML = html;
+  // власник 30.11: «мої клацання нікуди ні на що не впливають» — на пробному й навчальному рейсі це видно на кожному екрані
+  const trial = S.scr === "done" ? S.done && S.done.trial : S.run && S.run.trial && !["menu", "shut", "rating"].includes(S.scr);
+  $("main").innerHTML = (trial ? `<div class="u-modbar">🧪 Пробно — нікуди не піде: ні складу, ні касиру, ні у звіти</div>` : "") + html;
   drawDock(dock);
   window.scrollTo(0, y);
   if (focus) { const i = $("sum"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
