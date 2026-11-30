@@ -117,10 +117,16 @@ async def postponed(day: date, known=()):
         return []
     clients = {o["Контрагент_Key"] for o in orders if o["Ref_Key"] in want}
     docs = await onec.by_keys(
-        REAL, clients, "Ref_Key,Number,Date,СуммаДокумента,Контрагент_Key,Агент_Key,Posted,DeletionMark", field="Контрагент_Key",
+        REAL, clients, "Ref_Key,Number,Date,СуммаДокумента,Контрагент_Key,Агент_Key,Posted,DeletionMark,Сделка", field="Контрагент_Key",
         extra=f"Date ge datetime'{start.isoformat()}T00:00:00' and Date lt datetime'{day.isoformat()}T00:00:00' and Posted eq true")
     docs = [d for d in docs if not d.get("DeletionMark")]
     order_of = build.match_orders(docs, [o for o in orders if o["Контрагент_Key"] in clients])
+    by_ref = {o["Ref_Key"]: o for o in orders}
+    for d in docs:                                               # у накладній 1С сама зберігає свою заявку («Сделка») —
+        if d.get("Сделка") in by_ref:                            # це точніше, ніж шукати пару за клієнтом і сумою
+            order_of[d["Ref_Key"]] = by_ref[d["Сделка"]]
+        elif d.get("Сделка") and d["Сделка"] != onec.ZERO:
+            order_of.pop(d["Ref_Key"], None)                     # її заявка старша за наше вікно — чужу не приписуємо
     done, _ = past(hd.trial_ids())                           # пробний рейс власника — не доставка
     docs = [d for d in docs if (order_of.get(d["Ref_Key"]) or {}).get("Ref_Key") in want
             and d["Ref_Key"] not in known and d["Ref_Key"] not in done]
@@ -236,15 +242,16 @@ async def fresh(a: datetime, b: datetime, ride: date, known, kind="new", on_wait
         comment = (order or {}).get("Комментарий", "")
         tg = tags_of(comment)
         when = delivery_date(comment, datetime.fromisoformat(order["Date"][:19]).date()) if order else None
-        if "NP" in tg or ("SV" in tg and not when):
-            continue                                                       # «св» із днем доставки лишаємо: вирішить склад
+        chk = check_of(comment, datetime.fromisoformat(order["Date"][:19]).date()) if order else ""
+        if "NP" in tg or ("SV" in tg and not chk):
+            continue                                                       # «св» із днем чи «везти» лишаємо: вирішить склад
         name, addr = build.split_name(cards[d["Контрагент_Key"]].get("Description", "Клієнт без назви"))
         item = {"ref": d["Ref_Key"], "no": build.short_no(d["Number"]), "sum": round(d["СуммаДокумента"], 2),
                 "date": d["Date"][:10], "key": d["Контрагент_Key"], "name": name, "addr": addr,
                 "manager": agents.get(d.get("Агент_Key"), ""), "comment": short_comment(comment), "tags": sorted(tg),
                 "tail": kind, "tail_from": d["Date"][:10]}
-        if "SV" in tg:
-            item["check"] = "sv_date"
+        if chk:
+            item["check"] = chk
         if not town[d["Контрагент_Key"]]:
             blank.append(item)                                             # місто не вказано — тільки власникові
             continue

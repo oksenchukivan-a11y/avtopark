@@ -212,7 +212,7 @@ async def apply(run, appr, live=False):
                 if "DATE" in tg:                                   # менеджер писав «пізніше», а склад погодив на сьогодні
                     tg.discard("DATE")
                     inv["deliver"] = ""
-                if inv.get("check") == "sv_date":                  # «св + дата», і склад сказав: везти
+                if str(inv.get("check") or "").startswith("sv_"):  # «св + дата / везти», і склад сказав: везти
                     tg.discard("SV")
                 if "HOLD" in tg:                                   # склад передумав: накладна знову їде
                     tg.discard("HOLD")

@@ -31,13 +31,22 @@ def tags_of(comment: str) -> set:
     return out
 
 
-CHECK_TEXT = {"sv_date": "перевір: св + дата"}
+CHECK_TEXT = {"sv_date": "перевір: св + дата", "sv_deliver": "перевір: св + везти"}
+_DELIVER = re.compile(rf"(?<!{_L})(?:за|до|від)?вез|доставк|достави")      # «везти на адресу», «завезти», «на доставку»
 
 
 def check_of(comment: str, ordered: date) -> str:
-    """Коментар, який програма не береться тлумачити сама. 'sv_date' — у ньому і «св» (самовивіз), і день доставки:
-    забере клієнт чи везти — вирішує начальник складу (живий рейс 30.11). Порожньо — усе однозначно."""
-    return "sv_date" if "SV" in tags_of(comment) and delivery_date(comment, ordered) is not None else ""
+    """Коментар, який програма не береться тлумачити сама (живий рейс 30.11). «св» у менеджерів — полиця самовивозу
+    на складі; «покласти св» — відкласти туди. Здебільшого клієнт забирає сам, але буває «покласти св, на понеділок»
+    чи «покласти св, везти на адресу» (перевірено по заявках листопада в 1С). Тож коли поруч зі «св» стоїть день доставки
+    ('sv_date') або слово про доставку ('sv_deliver') — забере клієнт чи везти, вирішує начальник складу.
+    Порожньо — усе однозначно."""
+    t = (comment or "").lower()
+    if "SV" not in tags_of(t):
+        return ""
+    if delivery_date(t, ordered) is not None:
+        return "sv_date"
+    return "sv_deliver" if _DELIVER.search(t) else ""
 
 
 def delivery_date(comment: str, ordered: date):

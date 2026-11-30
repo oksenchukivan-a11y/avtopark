@@ -150,6 +150,12 @@ def test_postponed_invoice_is_found_by_the_order_and_not_counted_twice():
             add_invoice(f, "i20", "c2", "2026-11-25T11:59:00", 630, "на понеділок")       # середа → понеділок 30.11
             add_invoice(f, "i21", "c6", "2026-11-26T10:00:00", 200, "на понеділок, самовивіз")
             add_invoice(f, "i22", "c4", "2026-11-26T10:00:00", 300, "на понеділок")       # свій магазин — возять окремо
+            # дві заявки одного клієнта на однакову суму: «на понеділок» лише в другій. За сумою пару не вгадати —
+            add_invoice(f, "i23", "c5", "2026-11-26T09:00:00", 410, "")                   # беремо заявку, яку 1С сама
+            add_invoice(f, "i24", "c5", "2026-11-26T09:30:00", 410, "на понеділок")       # записала в накладну («Сделка»)
+            for doc in f.data[tail.REAL]:
+                if doc["Ref_Key"] in ("i23", "i24"):                                      # навхрест: за сумою й часом вийшло б навпаки
+                    doc["Сделка"] = "oi24" if doc["Ref_Key"] == "i23" else "oi23"
             f.data[tail.SHEET].append({"Ref_Key": "s4", "Number": "0008004", "Date": "2026-11-30T09:00:00", "Контрагенты": [
                 {"Контрагент_Key": "c3", "Документ_Key": "i8", "Долг": 0.0},
                 {"Контрагент_Key": "c2", "Документ_Key": tail.build.ZERO, "Долг": 880.0},  # борг: 630 цієї накладної + 250 старих
@@ -161,6 +167,7 @@ def test_postponed_invoice_is_found_by_the_order_and_not_counted_twice():
             assert [(i["ref"], i["why"], i["from"]) for i in two["inv"]] == [("i20", "moved", "2026-11-25")]
             assert rows[("Салон Два", "debt")]["debt"] == 250.0                           # решта боргу лишилась рядком
             assert rows[("Салон Один", "debt")]["debt"] == 500.0                          # чужого боргу не чіпаємо
+            assert [i["ref"] for i in rows[("Салон Ромни", "moved")]["inv"]] == ["i23"]   # саме та, чия заявка «на понеділок»
             assert not [k for k in rows if k[0] == "Свій Магазин №2"]                     # свій магазин возять окремо
             six = rows[("Салон Шість", "moved")]["inv"][0]                                # і «самовивіз», і «на понеділок»:
             assert (six["ref"], six["check"], six["check_text"]) == ("i21", "sv_date", "перевір: св + дата")   # не губимо —
@@ -198,6 +205,21 @@ def test_postponed_invoice_is_found_by_the_order_and_not_counted_twice():
             again = await sklad.proposal(dt.date(2026, 11, 30))
             assert not [s for s in again["stops"] if s["why"] == "moved" and s["name"] == "Салон Два"]
     asyncio.run(go())
+
+
+def test_sv_is_a_shelf_and_mixed_comments_go_to_the_warehouse_chief():
+    """«св» у менеджерів — полиця самовивозу; «покласти св» — відкласти туди (перевірено по заявках листопада в 1С).
+    Сам по собі це самовивіз. Коли поруч день доставки або «везти» — не вгадуємо, а позначаємо складу на перевірку."""
+    from reys.tags import check_of, tags_of
+    d = dt.date(2026, 11, 27)
+    for text, want in (("покласти св , Круз -10%, сага -10%, на понеділок ", "sv_date"),      # живий рейс 30.11
+                       ("покласти св, везти на вул. Х 1", "sv_deliver"), ("завезти в салон, св", "sv_deliver"),
+                       ("покласти св", ""), ("св", ""), ("св, зараз забере", ""), ("-30%, св, сьогодні забере", ""),
+                       ("привезе сама, св", ""), ("самовивіз", ""), ("на понеділок", ""),
+                       ("З св на доставку", ""), ("15%,на четвер , з св на доставку", "")):   # передумали — це вже доставка
+        assert check_of(text, d) == want, text
+    assert tags_of("покласти св") == {"SV"} and "SV" not in tags_of("з св на доставку")
+    assert "SV" in tags_of("покласти св , на понеділок")                    # позначка лишається: без складу це самовивіз
 
 
 def test_open_run_follows_the_warehouse_after_departure():
