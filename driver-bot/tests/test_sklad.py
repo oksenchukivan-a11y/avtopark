@@ -10,7 +10,12 @@ from aiohttp import web as aioweb  # noqa: E402
 from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
 
 from reys import handlers, onec, sklad, tail, view, web  # noqa: E402
-from test_tail import World, add_invoice, refs  # noqa: E402
+from reys import engine  # noqa: E402
+from test_tail import World, add_invoice, close_run, refs  # noqa: E402
+
+
+def engine_given(st):
+    engine.mark_given(st, 333)
 
 KEY = "ключ-складу-для-перевірки"
 
@@ -68,7 +73,9 @@ def test_proposal_endpoint_is_for_the_warehouse_only():
                     r = await ask(**{"X-Sklad-Key": KEY})
                     j = await r.json()
                     assert r.status == 200 and j["ok"] and (j["date"], j["firm"]) == ("2026-11-25", "pk")
-                    assert [s["name"] for s in j["stops"]] == ["Салон Три"] and j["sheets"][0]["ref"] == "s3"
+                    # «Салон Один» — перенесена «на середу» накладна: путівки з нею ми не бачили, знайшли по заявці
+                    assert [(s["name"], s["why"]) for s in j["stops"]] == [("Салон Три", "route"), ("Салон Один", "moved")]
+                    assert j["sheets"][0]["ref"] == "s3"
                     n = len(f.calls)
                     assert (await ask(**{"X-Sklad-Key": KEY})).status == 200 and len(f.calls) == n   # удруге — без 1С
                     os.environ["REYS_1C_URL_BK"] = "http://stub-bk"                     # Белка: та сама дорога, своя база
@@ -131,6 +138,53 @@ def test_driver_rides_what_the_warehouse_approved():
                 assert len(asked) == n                                                # хвилину склад удруге не турбуємо
             finally:
                 await srv.close()
+    asyncio.run(go())
+
+
+def test_postponed_invoice_is_found_by_the_order_and_not_counted_twice():
+    """Живий рейс 30.11: накладна від середи, у заявці «на понеділок». У понеділковій путівці клієнт стояв лише рядком
+    боргу, і накладна в маршрут дня не потрапила — про перенесення ми знали тільки з уже бачених путівок.
+    Тепер її знаходимо по заявці; борг із путівки на її суму зменшується, щоб не рахувати ті самі гроші двічі."""
+    async def go():
+        with Sklad() as f:
+            add_invoice(f, "i20", "c2", "2026-11-25T11:59:00", 630, "на понеділок")       # середа → понеділок 30.11
+            add_invoice(f, "i21", "c6", "2026-11-26T10:00:00", 200, "на понеділок, самовивіз")
+            add_invoice(f, "i22", "c4", "2026-11-26T10:00:00", 300, "на понеділок")       # свій магазин — возять окремо
+            f.data[tail.SHEET].append({"Ref_Key": "s4", "Number": "0008004", "Date": "2026-11-30T09:00:00", "Контрагенты": [
+                {"Контрагент_Key": "c3", "Документ_Key": "i8", "Долг": 0.0},
+                {"Контрагент_Key": "c2", "Документ_Key": tail.build.ZERO, "Долг": 880.0},  # борг: 630 цієї накладної + 250 старих
+                {"Контрагент_Key": "c1", "Документ_Key": tail.build.ZERO, "Долг": 500.0}]})
+            day = dt.date(2026, 11, 30)
+            got = await sklad.proposal(day)
+            rows = {(s["name"], s["why"]): s for s in got["stops"]}
+            two = rows[("Салон Два", "moved")]
+            assert [(i["ref"], i["why"], i["from"]) for i in two["inv"]] == [("i20", "moved", "2026-11-25")]
+            assert rows[("Салон Два", "debt")]["debt"] == 250.0                           # решта боргу лишилась рядком
+            assert rows[("Салон Один", "debt")]["debt"] == 500.0                          # чужого боргу не чіпаємо
+            assert not [k for k in rows if k[0] in ("Салон Шість", "Свій Магазин №2")]     # самовивіз і свій магазин — ні
+            # рейс: склад погодив — накладна лягає до точки клієнта, борг із путівки зменшується на її суму
+            run = await handlers.load_run("s4")
+            st = next(s for s in run["stops"] if s["name"] == "Салон Два")
+            assert st["where"] == "debt" and st["sheet_debt"] == 880.0
+            added = tail.add(run, [it for it in tail.waits_for(day) if it["ref"] == "i20"])
+            assert [a["ref"] for a in added] == ["i20"] and st["where"] == "route" and st["sheet_debt"] == 250.0
+            assert [(i["ref"], i["tail"], i["tail_from"]) for i in st["inv"]] == [("i20", "moved", "2026-11-25")]
+            # накладна, виписана після друку путівки, у борг ще не входила — борг не чіпаємо
+            one = next(s for s in run["stops"] if s["name"] == "Салон Один")
+            tail.add(run, [{"ref": "i30", "no": "30", "sum": 100.0, "date": "2026-11-30", "key": "c1", "name": "Салон Один",
+                            "tail": "new", "tail_from": "2026-11-30"}])
+            assert one["sheet_debt"] == 500.0 and len(one["inv"]) == 1
+            # борг уже розкладено по накладних — прибираємо саме цей рядок
+            st["debts"] = [{"ref": "i21x", "no": "9", "date": "2026-11-20", "sum": 250.0}, {"ref": "i40", "no": "40", "date": "2026-11-21", "sum": 90.0}]
+            tail.add(run, [{"ref": "i40", "no": "40", "sum": 90.0, "date": "2026-11-21", "key": "c2", "name": "Салон Два",
+                            "tail": "moved", "tail_from": "2026-11-21"}])
+            assert [d["ref"] for d in st["debts"]] == ["i21x"]
+            # довезли — наступного разу її вже не пропонуємо
+            st["inv"] = [i for i in st["inv"] if i["ref"] == "i20"]
+            engine_given(st)
+            close_run(333, run)
+            again = await sklad.proposal(dt.date(2026, 11, 30))
+            assert not [s for s in again["stops"] if s["why"] == "moved" and s["name"] == "Салон Два"]
     asyncio.run(go())
 
 

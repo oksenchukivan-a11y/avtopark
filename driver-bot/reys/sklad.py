@@ -59,8 +59,16 @@ async def proposal(day: date):
             stops.append({"key": st["key"], "client_ref": st["key"], "name": st["name"], "addr": st.get("addr", ""), "manager": st.get("manager", ""),
                           "inv": [_inv(i) for i in st["inv"]], "debt": st.get("sheet_debt", 0.0), "debts": st.get("debts"),
                           "why": "debt" if st.get("where") == "debt" else "route", "sheet": s["Ref_Key"]})
-    extra = [dict(it, why="moved") for it in tail.waits_for(day) if it["ref"] not in have]
+    done, _ = tail.past(hd.trial_ids())                            # уже довезене вдруге не пропонуємо
+    extra = [dict(it, why="moved") for it in tail.waits_for(day) if it["ref"] not in have and it["ref"] not in done]
     have |= {it["ref"] for it in extra}
+    try:                                                           # перенесені, про які путівки не розповіли, — із заявок
+        for it in await tail.postponed(day, have):
+            tail.wait(it, day, it["tail_from"])                    # щоб рейс потім дописав її як перенесену
+            extra.append(dict(it, why="moved"))
+            have.add(it["ref"])
+    except onec.OneCError as e:
+        log.warning("reys: пропозиція складу — перенесені із заявок не прочитано: %s", e)
     try:                                                           # після друку — лише місто: обласне поїде своєю путівкою
         end = min(datetime.now(hd.TZ).replace(tzinfo=None), datetime.combine(day, datetime.max.time()).replace(microsecond=0))
         start = await tail.prev_city_print(city_print or end)
@@ -68,6 +76,14 @@ async def proposal(day: date):
             extra += [dict(it, why="after_print") for it in await tail.fresh(start, end, day, have)]
     except onec.OneCError as e:
         log.warning("reys: пропозиція складу — накладні після друку не прочитано: %s", e)
+    for it in extra:                                              # стара накладна вже сидить у боргу клієнта з путівки —
+        if (it.get("date") or "9999") >= day.isoformat():          # не показуємо ті самі гроші двічі
+            continue
+        for st in stops:
+            if st["key"] == it["key"] and st["why"] == "debt" and not st["inv"] and st["debt"] >= it["sum"] - 0.011:
+                st["debt"] = round(max(0.0, st["debt"] - it["sum"]), 2)
+                break
+    stops = [st for st in stops if not (st["why"] == "debt" and not st["inv"] and st["debt"] < 10)]
     by = {}
     for it in extra:
         st = by.setdefault(it["key"], {"key": it["key"], "client_ref": it["key"], "name": it["name"], "addr": it.get("addr", ""),

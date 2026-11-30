@@ -21,7 +21,9 @@ log = logging.getLogger("reys")
 REAL = "Document_РеализацияТоваровУслуг"
 SHEET = "Document_ПутевойЛист"
 CITY = "Суми"
+ORDER = "Document_ЗаказПокупателя"
 LOOKBACK = 14                # днів назад шукаємо відкладене й недоставлене
+ORDER_DAYS = 10              # за стільки днів переглядаємо заявки з датою доставки в коментарі
 EVERY = 600                  # секунд між перевірками дозамовлень, поки рейс відкритий
 DAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"]
 
@@ -94,6 +96,51 @@ def waits_for(day, strict=False):
         rows = c.execute("SELECT item FROM reys_wait WHERE deliver_day>=? AND deliver_day<=? ORDER BY deliver_day, inv_ref",
                          (since, day)).fetchall()
     return [it for it in (json.loads(r["item"]) for r in rows) if it.get("firm", "pk") == onec.firm()]
+
+
+async def postponed(day: date, known=()):
+    """Перенесені на цей день, про які не розповіла жодна бачена путівка (живий рейс 30.11): менеджер у заявці написав
+    день доставки — «на понеділок», — накладну виписали раніше, а в путівці цього дня її немає. Шукаємо по заявках
+    за останні дні: дата доставки з коментаря = цей день, накладна проведена й досі не довезена (за нашими рейсами).
+    Заявки читаємо по дню: фільтрувати за коментарем 1С не вміє, а довгі відповіді обрізає."""
+    from . import handlers as hd
+    start, orders = day - timedelta(days=ORDER_DAYS), []
+    for n in range(ORDER_DAYS):
+        d = (start + timedelta(days=n)).isoformat()
+        orders += await onec.call(
+            "query", object=ORDER, select="Ref_Key,Date,Комментарий,СуммаДокумента,Контрагент_Key", orderby="Date", top=1000,
+            filter=f"Date ge datetime'{d}T00:00:00' and Date le datetime'{d}T23:59:59' and Posted eq true")
+    want = {o["Ref_Key"] for o in orders
+            if (o.get("Комментарий") or "").strip() and not {"SV", "NP"} & tags_of(o["Комментарий"])
+            and delivery_date(o["Комментарий"], datetime.fromisoformat(o["Date"][:19]).date()) == day}
+    if not want:
+        return []
+    clients = {o["Контрагент_Key"] for o in orders if o["Ref_Key"] in want}
+    docs = await onec.by_keys(
+        REAL, clients, "Ref_Key,Number,Date,СуммаДокумента,Контрагент_Key,Агент_Key,Posted,DeletionMark", field="Контрагент_Key",
+        extra=f"Date ge datetime'{start.isoformat()}T00:00:00' and Date lt datetime'{day.isoformat()}T00:00:00' and Posted eq true")
+    docs = [d for d in docs if not d.get("DeletionMark")]
+    order_of = build.match_orders(docs, [o for o in orders if o["Контрагент_Key"] in clients])
+    done, _ = past(hd.trial_ids())                           # пробний рейс власника — не доставка
+    docs = [d for d in docs if (order_of.get(d["Ref_Key"]) or {}).get("Ref_Key") in want
+            and d["Ref_Key"] not in known and d["Ref_Key"] not in done]
+    if not docs:
+        return []
+    cards = {c["Ref_Key"]: c for c in await onec.by_keys("Catalog_Контрагенты", {d["Контрагент_Key"] for d in docs},
+                                                         "Ref_Key,Description")}
+    agents = await hd.agent_names({d.get("Агент_Key") for d in docs})
+    out = []
+    for d in docs:
+        title = cards.get(d["Контрагент_Key"], {}).get("Description", "Клієнт без назви")
+        if own_shop(title):
+            continue
+        comment = order_of[d["Ref_Key"]].get("Комментарий", "")
+        name, addr = build.split_name(title)
+        out.append({"ref": d["Ref_Key"], "no": build.short_no(d["Number"]), "sum": round(d["СуммаДокумента"], 2),
+                    "date": d["Date"][:10], "key": d["Контрагент_Key"], "name": name, "addr": addr,
+                    "manager": agents.get(d.get("Агент_Key"), ""), "comment": short_comment(comment),
+                    "tags": sorted(tags_of(comment) - {"DATE"}), "tail": "moved", "tail_from": d["Date"][:10]})
+    return out
 
 
 # ---------- в) що вже возили ----------
@@ -205,6 +252,19 @@ async def fresh(a: datetime, b: datetime, ride: date, known, kind="new", on_wait
 
 # ---------- додати до рейсу ----------
 
+def _out_of_debt(st, it, day):
+    """Стара накладна, яку дописуємо до точки, вже сидить у боргу клієнта з путівки — прибираємо її звідти, щоб водій
+    не просив ті самі гроші двічі. Борг уже розкладено по накладних — викидаємо її рядок; ще ні — зменшуємо суму з путівки,
+    але тільки коли вона там справді вміщається (оплачена наперед у борг не входила)."""
+    old = it.get("tail") in ("moved", "back") or (it.get("date") or "9999") < str(day)
+    if not old:
+        return                                               # виписана після друку путівки — у борг ще не потрапила
+    if st.get("debts") is not None:
+        st["debts"] = [d for d in st["debts"] if d.get("ref") != it["ref"]]
+    if st.get("sheet_debt", 0) >= it["sum"] - 0.011:
+        st["sheet_debt"] = round(max(0.0, st["sheet_debt"] - it["sum"]), 2)
+
+
 def add(run, items):
     """Дописує накладні в рейс. Клієнт уже є — накладна лягає до його точки, точка не дублюється.
     Якщо його точку вже відмічено (дозамовлення посеред рейсу) — це нова точка. Повертає додане."""
@@ -215,6 +275,8 @@ def add(run, items):
             continue
         have.add(it["ref"])
         st = next((s for s in run["stops"] if s["key"] == it["key"] and not s.get("status")), None)
+        if st is not None:
+            _out_of_debt(st, it, run.get("day", ""))
         if st is None:
             st = {"key": it["key"], "name": it["name"], "addr": it.get("addr", ""), "sheet_debt": 0.0, "inv": [],
                   "debts": None, "manager": it.get("manager", ""), "status": None, "probs": []}
