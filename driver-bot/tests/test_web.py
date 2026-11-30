@@ -575,6 +575,62 @@ def test_driver_marks_goods_that_were_not_loaded():
     asyncio.run(go())
 
 
+def test_cash_file_for_accounting_after_real_handover():
+    """Власник 30.11: гроші рейсу йдуть у 1С непроведеними касовими ордерами, по одному на клієнта. «Рейс» після
+    справжньої здачі каси кладе файл: хто скільки дав і — головне — яку накладну цими грошима закрито."""
+    import glob
+    import json
+    from reys import kasa
+    async def go():
+        async with Drivers() as app:
+            seen = []
+            kasa.ON_CLOSED = seen.append
+            try:
+                for old in glob.glob(os.path.join(kasa.folder(), "*.json")):
+                    os.remove(old)
+                await app.call("assign", id="1c:" + SHEET, to=333)
+                await app.call("assign", id="1c:" + SHEET, to=444)
+                run = (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]
+                paid = [s for s in run["stops"] if s["where"] == "route" and s["due"] > 0]
+                a, b, c = paid[0], paid[1], paid[2]
+                await app.call("all", who=333, i=a["i"])
+                await app.call("amount", who=444, i=b["i"], sum=str(round(b["due"] / 2, 2)))     # дали половину
+                await app.call("none", who=333, i=c["i"], reason="acct")                         # скине на рахунок
+                await mark_all(app, 333)
+                await app.call("expense", who=333, sum="50", kind="Пальне")
+                assert (await app.call("close", who=333))[1]["ok"]
+                await asyncio.sleep(0)
+                files = glob.glob(os.path.join(kasa.folder(), "*.json"))
+                assert len(files) == 1 and seen == files
+                name = os.path.basename(files[0])
+                assert re.fullmatch(r"\d{4}-\d\d-\d\d_run\d+_pk\.json", name), name
+                d = json.load(open(files[0], encoding="utf-8"))
+                assert (d["firm"], d["sheet_ref"]) == ("pk", SHEET) and d["closed_at_utc"].endswith("+00:00")
+                assert d["crew_ids"] == [333, 444] and len(d["crew"]) == 2
+                by_name = {p["client"]: p for p in d["payments"]}
+                pa, pb = by_name[a["name"]], by_name[b["name"]]
+                assert pa["kind"] == "paid" and pa["cash"] == a["due"] and all(x["closed"] for x in pa["alloc"])
+                assert round(sum(x["paid"] for x in pa["alloc"]), 2) == pa["cash"]
+                assert pb["kind"] == "part" and pb["cash"] == round(b["due"] / 2, 2) and pb["due"] == b["due"]
+                assert round(sum(x["paid"] for x in pb["alloc"]), 2) == pb["cash"]            # розподіл сходиться з готівкою
+                assert any(not x["closed"] for x in pb["alloc"]) and all(x["no"] and "of" in x for x in pb["alloc"])
+                assert pb["ts_utc"].endswith("+00:00") and pb["by_id"] == 444 and pb["text"]
+                assert all({"no", "ref", "sum"} <= set(i) for p in d["payments"] for i in p["inv"])
+                assert [(x["client"], x["due"]) for x in d["to_account"]] == [(c["name"], c["due"])]
+                assert c["name"] not in by_name
+                assert d["total_cash"] == round(sum(p["cash"] for p in d["payments"]), 2)
+                assert d["spent"] == 50.0 and d["hand"] == round(d["total_cash"] - 50, 2)
+                # пробний рейс власника файла не дає
+                await app.call("start", id="1c:" + OTHER)
+                await mark_all(app, ME)
+                assert (await app.call("close"))[1]["ok"]
+                await asyncio.sleep(0)
+                assert glob.glob(os.path.join(kasa.folder(), "*.json")) == files and len(seen) == 1
+            finally:
+                kasa.ON_CLOSED = None
+    asyncio.run(go())
+
+
 def test_training_run_is_gone_for_drivers():
     """Власник 30.11: «прибирай взагалі навчальний рейс… тест закінчився, працюємо в робочому режимі»."""
     async def go():

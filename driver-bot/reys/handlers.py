@@ -13,7 +13,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
-from . import build, daily, engine, fold, onec, returns, sklad, store, tail, ui
+from . import build, daily, engine, fold, kasa, onec, returns, sklad, store, tail, ui
 
 log = logging.getLogger("reys")
 TZ = ZoneInfo("Europe/Kyiv")
@@ -128,7 +128,7 @@ def sent(msg):
 
 def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, people=None,
           vehicles=None, km_for=None, to_reports=None, on_damage_photo=None, expected_parcels=None, on_return=None,
-          on_noload=None):
+          on_noload=None, on_cash_closed=None):
     """Викликати один раз у main() ПЕРЕД підключенням основного роутера бота.
     people — необов'язковий словник {tg_id: ім'я водія}, щоб власник бачив імена, а не номери.
     vehicles — {код авто: назва}: з ним у рейсі з'являється «Звіт за день» (авто, ящики, пошта, стан авто).
@@ -155,6 +155,7 @@ def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, p
     tail.init()
     fold.init()
     returns.ON_RETURN = on_return
+    kasa.ON_CLOSED = on_cash_closed       # on_cash_closed(шлях) — після справжньої здачі каси файл для бухгалтерії готовий
     returns.ON_NOLOAD = on_noload          # on_noload(подія) — склад погодив накладну, а в машину не поклав (або скасовано)
     daily.set_fleet(vehicles)
     daily.KM_FOR, daily.TO_REPORTS, daily.ON_PHOTO, daily.PARCELS = km_for, to_reports, on_damage_photo, expected_parcels
@@ -1155,6 +1156,8 @@ async def cb_hand(cb: CallbackQuery):
     run["closed"] = True
     store.log(run_id, cb.from_user.id, "close", **{k: v for k, v in engine.totals(run).items() if k != "why"})
     store.close(run_id, run)
+    team = store.crew(run.get("sheet_ref", "")) if not (run.get("demo") or run.get("snap")) else []
+    kasa.write(run_id, run, team if cb.from_user.id in team else [cb.from_user.id], trial=cb.from_user.id in trial_ids())
     await cb.answer("Касу здано")
     # екран рейсу замінюється одним підсумком — стрічка не росте
     await show(cb, ui.report(run, cb.from_user.full_name), [])

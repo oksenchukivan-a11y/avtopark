@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from . import build, daily, engine, fold, onec, rating, returns, sklad, store, tail, ui, view
+from . import build, daily, engine, fold, kasa, onec, rating, returns, sklad, store, tail, ui, view
 from . import handlers as hd
 
 log = logging.getLogger("reys.web")
@@ -722,6 +722,7 @@ async def a_close(uid, a, who=""):
     t = engine.totals(run)
     store.log(run_id, uid, "close", **{k: v for k, v in t.items() if k != "why"})
     store.close(run_id, run)
+    kasa.write(run_id, run, team_of(uid, run), trial=uid in hd.trial_ids())      # гроші рейсу — бухгалтерії (30.11)
     if run.get("daily"):
         try:                                             # каса вже здана — збій звіту її не скасовує
             test = bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids())

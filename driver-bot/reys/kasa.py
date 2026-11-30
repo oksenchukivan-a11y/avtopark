@@ -1,0 +1,94 @@
+"""Гроші рейсу для бухгалтерії (рішення власника 30.11): після кожної справжньої здачі каси кладемо файл, з якого
+в 1С створюються непроведені касові ордери — по одному на клієнта; бухгалтер їх лише проводить. Сам «Рейс» у 1С
+нічого не пише: він тільки складає файл і каже боту, де той лежить.
+
+Файл: <тека бази>/kasa/<день>_run<номер>_<фірма>.json (тека — REYS_KASA_DIR, якщо задана). Пробні, навчальні рейси
+й знімки файла не дають."""
+import asyncio
+import inspect
+import json
+import logging
+import os
+from datetime import datetime, timezone
+
+from . import daily, engine, onec, store
+
+log = logging.getLogger("reys")
+ON_CLOSED = None                 # функція бота: on_cash_closed(шлях до файла), звичайна або async
+
+
+def folder() -> str:
+    return os.environ.get("REYS_KASA_DIR") or os.path.join(os.path.dirname(os.path.abspath(store.DB_PATH)), "kasa")
+
+
+def _utc(ts) -> str:
+    """Час відмітки зберігається місцевим часом сервера — віддаємо в UTC."""
+    try:
+        return datetime.fromisoformat(str(ts)).astimezone(timezone.utc).isoformat(timespec="seconds")
+    except (TypeError, ValueError):
+        return ""
+
+
+def build(run_id, run, team):
+    """Словник для файла. Розподіл готівки по накладних (alloc) — рівно той, що записано в момент відмітки:
+    бухгалтеру треба знати, яку накладну закрито, особливо коли гроші дали не всі."""
+    names = store.known_people()
+    pays, acct = [], []
+    for st in run["stops"]:
+        s = st.get("status")
+        if not s:
+            continue
+        if s.get("cash", 0) > 0.005:
+            alloc = [{"no": a["no"], "ref": a.get("ref", ""), "paid": a["paid"], "of": a["of"], "old": bool(a.get("old")),
+                      "closed": a["paid"] >= a["of"] - 0.005,
+                      # борг із путівки, який не встигли розкласти по накладних з 1С, — бухгалтер розносить сам
+                      **({"unsplit": True} if not a.get("ref") else {})}
+                     for a in s.get("alloc") or [] if a.get("paid", 0) > 0.005]
+            pays.append({"client_ref": st.get("key", ""), "client": st["name"], "cash": round(s["cash"], 2), "kind": s["kind"],
+                         "due": round(s.get("due", 0.0), 2), "alloc": alloc,
+                         "inv": [{"no": i["no"], "ref": i["ref"], "sum": i["sum"]} for i in engine.riding(st)],
+                         "by": names.get(s.get("by")) or str(s.get("by") or ""), "by_id": s.get("by"),
+                         "ts_utc": _utc(s.get("ts")), "text": s.get("text", "")})
+        elif s.get("reason") == "acct":
+            acct.append({"client": st["name"], "client_ref": st.get("key", ""), "due": round(s.get("due", 0.0), 2)})
+    t = engine.totals(run)
+    return {"run": run_id, "firm": run.get("firm") or onec.firm(), "day": run.get("day", ""),
+            "sheet_ref": run.get("sheet_ref", ""), "sheet_no": run.get("sheet_no", ""),
+            "closed_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "crew": [names.get(t_id) or str(t_id) for t_id in team], "crew_ids": list(team),
+            "payments": pays, "to_account": acct, "total_cash": round(sum(p["cash"] for p in pays), 2),
+            "expenses": [{"kind": x.get("kind", ""), "sum": x["sum"]} for x in run.get("expenses") or []],
+            "spent": t["spent"], "hand": t["hand"]}
+
+
+def write(run_id, run, team, trial=False):
+    """Кладе файл здачі каси й кличе on_cash_closed. Повертає шлях або None (пробний рейс, збій запису).
+    Збій тут касу не скасовує: вона вже здана."""
+    if trial or run.get("demo") or run.get("snap"):
+        return None
+    try:
+        data = build(run_id, run, team)
+        os.makedirs(folder(), exist_ok=True)
+        path = os.path.join(folder(), f"{data['day']}_run{run_id}_{data['firm']}.json")
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)                                   # файл з'являється одразу цілим
+    except Exception:
+        log.exception("reys: файл каси рейсу %s не записано", run_id)
+        return None
+    if ON_CLOSED:
+        async def hook():
+            try:
+                out = ON_CLOSED(path)
+                if inspect.isawaitable(out):
+                    await out
+            except Exception as e:
+                log.warning("reys: on_cash_closed (%s): %s", path, e)
+        try:
+            task = asyncio.get_running_loop().create_task(hook())
+            daily.TASKS.add(task)
+            task.add_done_callback(daily.TASKS.discard)
+        except RuntimeError:
+            pass
+    return path
