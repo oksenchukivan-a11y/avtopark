@@ -515,13 +515,41 @@ def test_open_run_with_marks_is_not_dropped():
                 j = (await app.call("start", who=333, id=other, force=True))[1]                  # force від водія не діє
                 assert not j["ok"] and "здай" in j["msg"] and j["run"]["totals"]["cash"] == 1501.0
             assert (await app.call("menu", who=333))[1]["menu"]["locked"]
-            await app.call("start", id="demo")                                                   # власник: без force — теж ні
-            await app.call("all", i=0)
-            assert not (await app.call("start", id="demo"))[1]["ok"]
-            j = (await app.call("start", id="demo", force=True))[1]                              # з підтвердженням — так
+            await app.call("start", id="demo")                                                   # власник: його рейс пробний —
+            await app.call("all", i=0)                                                           # відмітки в ньому нічого не блокують
+            j = (await app.call("start", id="demo"))[1]
             assert j["ok"] and j["run"]["totals"]["cash"] == 0
             with store.db() as c:
                 assert c.execute("SELECT COUNT(*) n FROM reys_events WHERE action='drop'").fetchone()["n"] == 1
+    asyncio.run(go())
+
+
+def test_training_run_never_blocks_a_real_one():
+    """Живий запуск 30.11: у водія з учора висів навчальний рейс із відмітками, і в путівку напарника його не пускало.
+    Навчальний рейс не заступає справжній і не заважає його відкрити — закривається тихо, скільки б у ньому не наклацали."""
+    async def go():
+        async with Drivers() as app:
+            await app.call("assign", id="1c:" + SHEET, to=333)
+            await app.call("assign", id="1c:" + SHEET, to=444)
+            await app.call("assign", id="1c:" + OTHER, to=444)
+            # 444 учора вчився: навчальний рейс із відмітками лишився відкритим
+            await app.call("start", who=444, id="demo")
+            await app.call("all", who=444, i=0)
+            # напарник відкрив справжню путівку й почав відмічати
+            await app.call("start", who=333, id="1c:" + SHEET)
+            await app.call("all", who=333, i=0)
+            assert (await app.call("state", who=444))[1]["run"]["demo"] is False               # бачить рейс екіпажу, а не свою пробу
+            j = (await app.call("start", who=444, id="1c:" + SHEET))[1]                        # і заходить у нього без відмови
+            assert j["ok"] and j["run"]["demo"] is False and j["run"]["totals"]["cash"] == 1501.0
+            with store.db() as c:                                                              # навчальний закрито тихо
+                assert c.execute("SELECT COUNT(*) n FROM reys_runs WHERE tg_id=444 AND status='open'").fetchone()["n"] == 0
+            # і сам відкриває справжню путівку поверх навчального з відмітками (рейс екіпажу з грошима — як і раніше, спершу каса)
+            await mark_all(app, 333)
+            assert (await app.call("close", who=333))[1]["ok"]
+            await app.call("start", who=444, id="demo")
+            await app.call("all", who=444, i=0)
+            j = (await app.call("start", who=444, id="1c:" + OTHER))[1]
+            assert j["ok"] and j["run"]["demo"] is False and j["run"]["totals"]["cash"] == 0
     asyncio.run(go())
 
 

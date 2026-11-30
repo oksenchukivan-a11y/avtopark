@@ -574,7 +574,11 @@ async def scenario_guards():
     r2 = await call("all", i=k)
     if r1[0] == "ok" and r2[0] == "ok":
         finding("захист", "подвійне натискання", "«Забрав усе» двічі по одній точці — обидва пройшли", [])
-    # рейс з грошима не можна загубити, відкривши інший
+    # рейс з грошима не можна загубити, відкривши інший. Гроші є тільки у справжньому рейсі: навчальний справжньому
+    # не заважає й замінюється тихо (живий запуск 30.11), тому для цієї перевірки рейс робимо справжнім
+    rid, real = store.open_run(UID)
+    real.pop("demo", None)
+    store.save(rid, real)
     cash = engine.totals(run_now())["cash"]
     for force in (False, True):
         r = await call("start", id="demo", force=force)

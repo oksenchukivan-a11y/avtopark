@@ -78,16 +78,20 @@ def guard_start(uid, new_run, force=False):
             raise Refused("По цій путівці касу вже здано")
         if store.taken_by(ref, team | trial_ids()):
             raise Refused("Цю путівку вже відкрив інший водій")
+    if real:
+        store.drop_training(uid)                             # навчальний рейс справжньому не заважає — закриваємо тихо
     run_id, old = store.open_run(uid)
     mine = bool(old) and store.owner(run_id) == uid
     same = bool(old) and real and old.get("sheet_ref") == ref and (mine or uid in team)
     if same:
         if not mine:
-            store.drop_idle(uid)                             # свій порожній (навчальний) рейс більше не потрібен
+            store.drop_idle(uid)                             # свій порожній рейс більше не потрібен
         return True
-    if old and not mine and engine.has_marks(old):           # рейс відкрив напарник — його не скинути й не обійти
+    # гроші є тільки у справжньому рейсі водія: навчальний, знімок і пробний рейс власника нічого не блокують
+    harmless = bool(old) and bool(old.get("demo") or old.get("snap") or (mine and uid in trial_ids()))
+    if old and not mine and engine.has_marks(old) and not harmless:     # рейс відкрив напарник — його не скинути й не обійти
         raise Refused("У твого екіпажу відкритий рейс з відмітками. Спершу здайте в ньому касу.")
-    if old and engine.has_marks(old) and not (uid == ADMIN and force):
+    if old and engine.has_marks(old) and not harmless and not (uid == ADMIN and force):
         raise Refused("У тебе відкритий рейс з відмітками. Спершу здай у ньому касу.")
     if real and uid in team:
         rid, by, _ = store.sheet_run(ref)                    # напарник уже відкрив цю путівку — заходимо в його рейс

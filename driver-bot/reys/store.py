@@ -90,8 +90,9 @@ def get(run_id):
 
 def open_run(tg_id):
     """Рейс, у якому людина зараз працює. Екіпаж їде одним рейсом: його відкрив один, а бачать і відмічають обидва.
-    Свій рейс із відмітками важливіший (у ньому гроші, які ще не здано), далі свій справжній,
+    Свій справжній рейс із відмітками важливіший (у ньому гроші, які ще не здано), далі свій справжній,
     далі рейс, який відкрив напарник, або свій навчальний — той, що відкрито пізніше.
+    Навчальний рейс справжнього не заступає ніколи, скільки б у ньому не наклацали (живий запуск 30.11).
     У кожної фірми свій рейс: водій може везти з двох складів одразу, і каса в них окрема."""
     with db() as c:
         rows = c.execute(
@@ -106,7 +107,7 @@ def open_run(tg_id):
     mine = [(r["id"], _load(r)) for r in own]
     idle = lambda run: bool(run.get("demo") or run.get("snap"))          # noqa: E731
     rest = sorted([(r["id"], _load(r)) for r in shared] + [x for x in mine if idle(x[1])], key=lambda x: -x[0])
-    for pick in ([x for x in mine if engine.has_marks(x[1])], [x for x in mine if not idle(x[1])], rest):
+    for pick in ([x for x in mine if not idle(x[1]) and engine.has_marks(x[1])], [x for x in mine if not idle(x[1])], rest):
         if pick:
             return pick[0]                                   # серед рейсу напарника і свого навчального — той, що новіший
     return None, None
@@ -153,6 +154,17 @@ def drop_idle(tg_id):
                          (tg_id, onec.firm())).fetchall()
     for r in rows:
         if not engine.has_marks(_load(r)):
+            drop(r["id"])
+
+
+def drop_training(tg_id):
+    """Людина заходить у справжній рейс: її навчальні рейси й знімки закриваємо тихо, з відмітками чи без, в усіх фірмах.
+    У них нема грошей, а відкритий навчальний рейс не має ні заступати справжній, ні заважати його відкрити."""
+    with db() as c:
+        rows = c.execute("SELECT id, data, ver FROM reys_runs WHERE tg_id=? AND status='open'", (tg_id,)).fetchall()
+    for r in rows:
+        run = _load(r)
+        if run.get("demo") or run.get("snap"):
             drop(r["id"])
 
 
