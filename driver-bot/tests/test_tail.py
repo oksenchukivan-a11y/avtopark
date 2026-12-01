@@ -277,3 +277,29 @@ def test_urgent_orders_never_land_in_the_owners_trial_run():
     assert tail._open_city_run()[0] != driver                            # без фільтра взявся б пробний
     assert tail._open_city_run(ignore={111})[0] == driver
     assert tail._open_city_run(ignore={111, 333}) == (None, None)
+
+
+def test_no_rides_on_holidays():
+    """Власник 01.12: 31.12.2026–03.01.2027 рейсів немає, склади зачинені. «Завтра» й перенесення «товару нема
+    в машині» пропускають ці дні так само, як суботу й неділю; наступні свята додаються змінною REYS_NO_RIDE."""
+    from reys import tags
+    assert tail.next_workday("2026-12-30") == dt.date(2027, 1, 4)                    # ср → пн після свят
+    assert tail.next_workday(dt.date(2026, 12, 29)) == dt.date(2026, 12, 30)         # до свят — як завжди
+    assert tail.next_workday("2026-12-04") == dt.date(2026, 12, 7)                   # пт → пн
+    assert tags.delivery_date("привезти завтра", dt.date(2026, 12, 30)) == dt.date(2027, 1, 4)
+    assert tags.delivery_date("завтра", dt.date(2026, 12, 1)) == dt.date(2026, 12, 2)
+    # менеджер назвав день, що випав на свято, — привезуть у перший день після свят
+    assert tags.delivery_date("на четвер", dt.date(2026, 12, 28)) == dt.date(2027, 1, 4)
+    assert tags.delivery_date("на п'ятницю", dt.date(2026, 12, 29)) == dt.date(2027, 1, 4)
+    assert tags.delivery_date("доставка 31.12", dt.date(2026, 12, 29)) == dt.date(2027, 1, 4)
+    assert tags.delivery_date("на середу", dt.date(2026, 12, 28)) == dt.date(2026, 12, 30)   # 30.12 ще возять
+    assert tags.delivery_date("на понеділок", dt.date(2026, 12, 30)) == dt.date(2027, 1, 4)
+    assert tags.no_ride(dt.date(2026, 12, 31)) and tags.no_ride(dt.date(2027, 1, 1)) and not tags.no_ride(dt.date(2027, 1, 4))
+    os.environ["REYS_NO_RIDE"] = "2027-01-07, 2027-04-30..2027-05-03, не дата"       # описка решті не заважає
+    try:
+        assert tail.next_workday("2027-01-06") == dt.date(2027, 1, 8)
+        assert tail.next_workday("2027-04-29") == dt.date(2027, 5, 4)
+        assert tail.next_workday("2026-12-30") == dt.date(2027, 1, 4)                # вбудовані дати лишаються
+    finally:
+        os.environ.pop("REYS_NO_RIDE")
+    assert tail.next_workday("2027-01-06") == dt.date(2027, 1, 7)

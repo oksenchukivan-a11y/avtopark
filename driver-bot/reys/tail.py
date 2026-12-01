@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from html import escape as h
 
 from . import build, engine, onec, store
-from .tags import check_of, delivery_date, short_comment, tags_of
+from .tags import check_of, delivery_date, next_ride_day, short_comment, tags_of
 
 log = logging.getLogger("reys")
 REAL = "Document_РеализацияТоваровУслуг"
@@ -86,11 +86,8 @@ def unwait(inv_ref):
 
 
 def next_workday(day) -> date:
-    """Наступний день, коли возять (сб, нд не возять)."""
-    d = date.fromisoformat(str(day)[:10]) + timedelta(days=1)
-    while d.weekday() >= 5:
-        d += timedelta(days=1)
-    return d
+    """Наступний день, коли возять: сб, нд і свята (tags.NO_RIDE_DAYS, REYS_NO_RIDE) пропускаються."""
+    return next_ride_day(date.fromisoformat(str(day)[:10]))
 
 
 def remember(run):

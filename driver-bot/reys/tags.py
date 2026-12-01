@@ -1,4 +1,5 @@
 """Розбір коментаря менеджера із заявки: мітки для водія і день доставки."""
+import os
 import re
 from datetime import date, timedelta
 
@@ -18,6 +19,46 @@ _DATE_RX = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?(?!\d)")
 
 LABELS = {"SV": "самовивіз", "BO": "без оплати", "NP": "Нова пошта", "CALL": "набрати",
           "DEBT": "забрати борг", "RET": "забрати повернення", "DATE": "доставка пізніше"}
+
+
+# Дні без рейсів, крім суботи й неділі (власник 01.12: свята, склади зачинені). Проміжок — через «..».
+# Наступні свята додаються без коду: змінна REYS_NO_RIDE у тому самому вигляді, дати складаються з цими.
+NO_RIDE_DAYS = "2026-12-31..2027-01-03"
+
+
+def _days(spec: str) -> set:
+    out = set()
+    for part in (spec or "").replace(";", ",").split(","):
+        a, _, b = part.strip().partition("..")
+        try:
+            first = date.fromisoformat(a.strip())
+            last = date.fromisoformat(b.strip()) if b.strip() else first
+        except ValueError:
+            continue                                     # описку в налаштуванні пропускаємо, решта дат діє
+        while first <= last and len(out) < 400:
+            out.add(first)
+            first += timedelta(days=1)
+    return out
+
+
+def no_ride(d: date) -> bool:
+    """Цього дня рейсів немає: субота, неділя або свято зі списку."""
+    return d.weekday() >= 5 or d in _days(NO_RIDE_DAYS) or d in _days(os.environ.get("REYS_NO_RIDE", ""))
+
+
+def _off_holiday(d: date) -> date:
+    """Менеджер назвав день, який випав на свято («на четвер», а це 31.12) — привезуть у перший день після свят.
+    Суботу й неділю не чіпаємо: їх менеджер називає свідомо, і це вирішує людина."""
+    holiday = _days(NO_RIDE_DAYS) | _days(os.environ.get("REYS_NO_RIDE", ""))
+    return next_ride_day(d) if d in holiday else d
+
+
+def next_ride_day(d: date) -> date:
+    """Найближчий день після d, коли возять."""
+    d += timedelta(days=1)
+    while no_ride(d):
+        d += timedelta(days=1)
+    return d
 
 
 _SV_OFF = re.compile(r"з\s+св\s+на\s+доставк")      # «з св на доставку» — передумали, везти
@@ -68,16 +109,13 @@ def delivery_date(comment: str, ordered: date):
         if cand < ordered - timedelta(days=30):      # «05.01» у грудні — це наступний рік
             cand = date(y + 1, mo, d)
         if -1 <= (cand - ordered).days <= 30:
-            return cand
+            return _off_holiday(cand)
     for wd, rx in enumerate(_WD_RX):
         if rx.search(t):
             ahead = (wd - ordered.weekday()) % 7 or 7
-            return ordered + timedelta(days=ahead)
+            return _off_holiday(ordered + timedelta(days=ahead))
     if "завтра" in t:
-        nxt = ordered + timedelta(days=1)
-        while nxt.weekday() >= 5:                    # сб, нд не возять
-            nxt += timedelta(days=1)
-        return nxt
+        return next_ride_day(ordered)                # сб, нд і свята не возять
     return None
 
 
