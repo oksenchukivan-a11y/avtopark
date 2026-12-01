@@ -57,6 +57,9 @@ def build(run_id, run, team):
             "closed_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "crew": [names.get(t_id) or str(t_id) for t_id in team], "crew_ids": list(team),
             "payments": pays, "to_account": acct, "total_cash": round(sum(p["cash"] for p in pays), 2),
+            # старі накладні, за які клієнт не платить і розбирається менеджер: каси по них немає
+            "old_unpaid": [{k: r[k] for k in ("stop", "client_ref", "no", "ref", "sum", "date", "manager", "note")}
+                           for r in engine.old_rows(run) if r["state"] == "dispute"],
             "expenses": [{"kind": x.get("kind", ""), "sum": x["sum"]} for x in run.get("expenses") or []],
             "spent": t["spent"], "hand": t["hand"]}
 

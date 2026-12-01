@@ -6,7 +6,8 @@ from . import store, tail
 from .tags import LABELS, driver_comment
 
 SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує",
-            "NOLOAD": "товару нема в машині"}
+            "NOLOAD": "товару нема в машині",
+            "DISPUTE": "не платить · розбирається менеджер"}
 
 
 def dm(iso: str) -> str:
@@ -45,8 +46,9 @@ def mgr_view(name, people):
     return {"name": name, "short": short, "dir": direction, "phone": phone or "", "label": label}
 
 
-def stop_view(st, i, people):
+def stop_view(st, i, people, day=None):
     ride = e.riding(st)
+    stale = {x["ref"] for x in ride if e.is_old(x, day)}        # старі накладні: товар давно віддано, лише оплата
     free = e.free(st)
     comments = []
     for inv in st["inv"]:
@@ -59,7 +61,8 @@ def stop_view(st, i, people):
         why = [SKIP_WHY[t] for t in e.OFF if t in inv["tags"]]
         if why:
             wait.append({"no": inv["no"], "sum": inv["sum"], "why": why[0], "when": dm(inv.get("deliver", "")),
-                         "ref": inv["ref"], "noload": "NOLOAD" in inv["tags"]})      # «нема в машині» водій може скасувати
+                         "ref": inv["ref"], "noload": "NOLOAD" in inv["tags"],       # «нема в машині» водій може скасувати
+                         "dispute": "DISPUTE" in inv["tags"]})                        # «не платить» — теж
     mgrs = [mgr_view(n, people) for n in e.managers(st)]
     many = len(mgrs) > 1
     mgr = mgrs[0]["name"] if mgrs else ""
@@ -70,14 +73,17 @@ def stop_view(st, i, people):
         "comments": comments, "flags": [LABELS[t] for t in flags], "free": free,
         "due": e.due(st), "today": e.today_due(st), "debt": e.debt_due(st),
         "ride": [{"ref": x["ref"], "no": x["no"], "sum": x["sum"], "orig": e.orig_sum(st, x), "bo": "BO" in x["tags"],
-                  "mgr": e.clean(x.get("manager", "")), "who": mgr_view(x.get("manager", ""), people)["short"] if many else "", "tail": tail.label(x)} for x in ride],
+                  "mgr": e.clean(x.get("manager", "")), "who": mgr_view(x.get("manager", ""), people)["short"] if many else "", "tail": tail.label(x),
+                  "old": x["ref"] in stale, "date": dm(x.get("date", ""))} for x in ride],
+        "old": sorted({dm(x.get("date", "")) for x in ride if x["ref"] in stale}),      # дати старих накладних — для плашки в списку
         "tails": sorted({tail.label(x) for x in ride if x.get("tail")}),      # звідки накладна, якої не було в путівці
         "after": round(sum(x["sum"] for x in ride), 2) if e.has_cuts(st) else None,   # «після повернення»
         "wait": wait,
         "debts": [{"name": _debt_name(d), "sum": d["sum"], "mgr": e.clean(d.get("manager", "")),
                    "who": mgr_view(d.get("manager", ""), people)["short"] if many else ""}
                   for d in sorted(e.debts(st), key=lambda d: d.get("date", ""))],
-        "pay": [{"k": k, "name": _debt_name(p) if p["old"] else f"№ {p['no']} · сьогодні", "sum": p["sum"],
+        "pay": [{"k": k, "name": _debt_name(p) if p["old"] else
+                 f"№ {p['no']} · стара від {dm(p.get('date', ''))}" if p["ref"] in stale else f"№ {p['no']} · сьогодні", "sum": p["sum"],
                  "old": p["old"]} for k, p in enumerate(e.payable(st))],
         "over": round(-st["sheet_debt"], 2) if st["sheet_debt"] <= -e.MIN_DEBT else 0,
         "probs": [{"text": e.prob_txt(p), "cut": p["cut"]}
@@ -90,7 +96,7 @@ def stop_view(st, i, people):
 
 def run_view(run):
     people = store.people()
-    stops = [stop_view(st, i, people) for i, st in enumerate(run["stops"])]
+    stops = [stop_view(st, i, people, run.get("day")) for i, st in enumerate(run["stops"])]
     t = e.totals(run)
     left = round(sum(s["due"] for s in stops if s["where"] == "route" and not s["status"]), 2)
     order = [s["i"] for s in stops if s["where"] == "route"]
@@ -101,6 +107,7 @@ def run_view(run):
             "closed": bool(run.get("closed")),
             "crew": [names.get(t, str(t)) for t in team], "ver": run.get("_ver", 0),
             "vehicles": run.get("vehicles") or [], "post": run.get("post") or None,
+            "old_line": e.old_line(run),                              # рядок підсумку про старі накладні
             "stops": stops, "order": order, "left_sum": left, "totals": t,
             "expenses": [{"kind": x["kind"], "sum": x["sum"]} for x in run["expenses"]],
             "reasons": e.REASONS, "problems": e.PROBLEMS, "other_kinds": list(e.OTHER_KINDS),

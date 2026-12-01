@@ -575,6 +575,82 @@ def test_driver_marks_goods_that_were_not_loaded():
     asyncio.run(go())
 
 
+def test_old_unpaid_invoice_goes_to_its_manager_not_to_the_warehouse():
+    """Власник 01.12: менеджер перед зарплатою ставить у маршрут накладну двотижневої давнини; клієнт каже «не платитиму,
+    розбирайтесь». Стара накладна помітна, «товару нема в машині» для неї не пропонується, а окрема дія водія шле її
+    менеджерові й лишає в підсумку рейсу — на завтра вона не переноситься і складу не йде."""
+    import datetime as dtm
+    import glob
+    import json
+    from reys import engine, kasa, returns, tail
+    async def go():
+        async with Drivers() as app:
+            mgr, wh, ret = [], [], []
+            returns.ON_DISPUTE, returns.ON_NOLOAD, returns.ON_RETURN = mgr.append, wh.append, ret.append
+            try:
+                for f in glob.glob(os.path.join(kasa.folder(), "*.json")):
+                    os.remove(f)
+                await app.call("assign", id="1c:" + SHEET, to=333)
+                run = (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]
+                st = next(s for s in run["stops"] if s["where"] == "route" and s["ride"] and s["due"] > 0)
+                assert not any(x["old"] for s in run["stops"] for x in s["ride"]) and run["old_line"] == ""
+                rid, real = store.open_run(333)
+                today = handlers.today()
+                old_day = (today - dtm.timedelta(days=14)).isoformat()
+                real["stops"][st["i"]]["inv"].append({"ref": "old-1", "no": "0900", "sum": 777.0, "date": old_day, "tags": [],
+                                                      "comment": "", "deliver": "", "manager": "Тестова  Олена"})
+                moved = {"ref": "mv-1", "no": "0901", "sum": 10.0, "date": old_day, "tags": [], "comment": "", "deliver": "",
+                         "manager": "", "tail": "moved", "tail_from": old_day}                 # перенесена — товар їде сьогодні
+                planned = dict(moved, ref="pl-1", no="0902", due_day=today.isoformat())         # менеджер сам призначив на сьогодні
+                planned.pop("tail"); planned.pop("tail_from")
+                real["stops"][st["i"]]["inv"] += [moved, planned]
+                store.save(rid, real)
+                run = (await app.call("state", who=333))[1]["run"]
+                now = run["stops"][st["i"]]
+                flags = {x["ref"]: x["old"] for x in now["ride"]}
+                assert flags["old-1"] is True and flags["mv-1"] is False and flags["pl-1"] is False
+                assert now["old"] and "стара від" in next(p["name"] for p in now["pay"] if "0900" in p["name"])
+                assert "старі накладні: 1" in run["old_line"] and "без грошей 1" in run["old_line"]
+                os.environ["REYS_OLD_DAYS"] = "20"                                            # межу задає налаштування
+                assert not (await app.call("state", who=333))[1]["run"]["stops"][st["i"]]["old"]
+                os.environ.pop("REYS_OLD_DAYS")
+                # «товару нема в машині» для старої не працює — ні окремо, ні разом з іншими
+                assert not (await app.call("noload", who=333, i=st["i"], refs=["old-1"]))[1]["ok"]
+                # «не платить» — тільки для старих
+                assert not (await app.call("dispute", who=333, i=st["i"], refs=["mv-1"]))[1]["ok"]
+                before = len(app.tg.session.sent)
+                j = (await app.call("dispute", who=333, i=st["i"], note="  накладної вже нема,   товар давно привезли "))[1]
+                assert j["ok"] and j["n"] == 1
+                await asyncio.sleep(0)
+                now = j["run"]["stops"][st["i"]]
+                assert "old-1" not in {x["ref"] for x in now["ride"]} and now["due"] == st["due"] + 20     # решта точки — як була
+                w = next(x for x in now["wait"] if x["ref"] == "old-1")
+                assert w["dispute"] and w["why"] == "не платить · розбирається менеджер"
+                assert "не платить 1" in j["run"]["old_line"] and "Тестова Олена 1" in j["run"]["old_line"]
+                assert [(e["kind"], e["manager"], e["note"], e["items"][0]["inv_ref"], e["test"]) for e in mgr] == \
+                    [("old_unpaid", "Тестова Олена", "накладної вже нема, товар давно привезли", "old-1", 0)]
+                assert wh == [] and ret == []                                                 # складу — нічого
+                assert tail.waits_for(tail.next_workday(today)) == []                         # на завтра не переноситься
+                boss = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == ME]
+                assert len(boss) == 1 and "Стара накладна" in boss[0] and "0900" in boss[0] and "давно привезли" in boss[0]
+                # передумав — платить: назад у точку, менеджерові скасування
+                j = (await app.call("dispute_undo", who=333, i=st["i"]))[1]
+                await asyncio.sleep(0)
+                assert j["ok"] and "old-1" in {x["ref"] for x in j["run"]["stops"][st["i"]]["ride"]} and mgr[-1]["kind"] == "old_unpaid_cancel"
+                await app.call("dispute", who=333, i=st["i"])
+                # підсумок рейсу й файл каси
+                await mark_all(app, 333)
+                assert "🕰" in "".join(ui_text for ui_text in [__import__("reys.ui", fromlist=["x"]).report(store.open_run(333)[1], "В")])
+                assert (await app.call("close", who=333))[1]["ok"]
+                d = json.load(open(glob.glob(os.path.join(kasa.folder(), "*.json"))[0], encoding="utf-8"))
+                assert [(o["no"], o["sum"], o["manager"]) for o in d["old_unpaid"]] == [("0900", 777.0, "Тестова Олена")]
+                assert not any(a["ref"] == "old-1" for p in d["payments"] for a in p["alloc"])
+            finally:
+                returns.ON_DISPUTE = returns.ON_NOLOAD = returns.ON_RETURN = None
+                os.environ.pop("REYS_OLD_DAYS", None)
+    asyncio.run(go())
+
+
 def test_cash_file_for_accounting_after_real_handover():
     """Власник 30.11: гроші рейсу йдуть у 1С непроведеними касовими ордерами, по одному на клієнта. «Рейс» після
     справжньої здачі каси кладе файл: хто скільки дав і — головне — яку накладну цими грошима закрито."""

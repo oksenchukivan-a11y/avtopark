@@ -385,6 +385,7 @@ async def a_noload(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a, free=True)
     riding = engine.riding(st)
+    riding = [i for i in riding if not engine.is_old(i, run.get("day"))]      # старі — лише оплата, товару за ними не шукаємо
     want = {str(r) for r in a["refs"]} if isinstance(a.get("refs"), list) else {i["ref"] for i in riding}
     picked = [i for i in riding if i["ref"] in want]
     if not picked:
@@ -428,6 +429,59 @@ async def a_noload_undo(uid, a):
     build.classify(st)
     store.log(run_id, uid, "noload_undo", stop=st["name"], invoices=[i["no"] for i in back])
     returns.noload(uid, run_id, run, st, back, run["day"], trial=trial, cancel=True)
+    store.save(run_id, run)
+    return {"n": len(back)}
+
+
+async def a_dispute(uid, a):
+    """Власник 01.12: менеджер ставить у маршрут накладну, товар за якою віддали тижні тому, а клієнт каже
+    «не платитиму, розбирайтесь». Це не «товару нема в машині»: накладна не переноситься й складу не йде —
+    одразу йде менеджеру цієї накладної та власникові, а в підсумку рейсу лишається в старих неоплачених."""
+    run_id, run = _run(uid)
+    st = _stop(run, a, free=True)
+    stale = [i for i in engine.riding(st) if engine.is_old(i, run.get("day"))]
+    want = {str(r) for r in a["refs"]} if isinstance(a.get("refs"), list) else {i["ref"] for i in stale}
+    picked = [i for i in stale if i["ref"] in want]
+    if not picked:
+        raise Bad("Це лише для старих накладних — познач, за яку клієнт не платить")
+    note = " ".join(str(a.get("note") or "").split())[:500]
+    trial = bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids())
+    for inv in picked:
+        inv["tags"] = sorted(set(inv["tags"]) | {"DISPUTE"})
+        inv["dispute"] = {"note": note, "by": uid, "ts": store.now()}
+    build.classify(st)
+    total = round(sum(i["sum"] for i in picked), 2)
+    store.log(run_id, uid, "old_unpaid", stop=st["name"], invoices=[i["no"] for i in picked], sum=total, note=note)
+    returns.dispute(uid, run_id, run, st, picked, note, trial=trial)
+    store.save(run_id, run)
+    bot = STATE["bot"]
+    if bot and hd.ADMIN and not trial:
+        try:
+            who = store.known_people().get(uid) or str(uid)
+            rows = "\n".join(f"№ {ui.h(i['no'])} від {ui.dm(i.get('date', ''))} · {engine.money(i['sum'])}"
+                             + (f" · {ui.h(engine.clean(i.get('manager', '')))}" if i.get("manager") else "") for i in picked)
+            await bot.send_message(hd.ADMIN, f"🕰 <b>Стара накладна — клієнт не платить</b> · {ui.h(view.run_view(run)['title'])}\n"
+                                             f"<b>{ui.h(st['name'])}</b>\n{rows}"
+                                             + (f"\n«{ui.h(note)}»" if note else "") + f"\n{ui.h(who)}", parse_mode="HTML")
+        except Exception as e:
+            log.warning("reys: про стару накладну власникові не повідомлено: %s", e)
+    return {"n": len(picked)}
+
+
+async def a_dispute_undo(uid, a):
+    """Клієнт усе ж платить: накладна повертається в точку."""
+    run_id, run = _run(uid)
+    st = _stop(run, a, free=True)
+    back = [i for i in st["inv"] if "DISPUTE" in i["tags"]]
+    if not back:
+        raise Bad("Тут немає накладних з позначкою «не платить»")
+    trial = bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids())
+    for inv in back:
+        inv["tags"] = sorted(set(inv["tags"]) - {"DISPUTE"})
+        inv.pop("dispute", None)
+    build.classify(st)
+    store.log(run_id, uid, "old_unpaid_undo", stop=st["name"], invoices=[i["no"] for i in back])
+    returns.dispute(uid, run_id, run, st, back, trial=trial, cancel=True)
     store.save(run_id, run)
     return {"n": len(back)}
 
@@ -830,7 +884,7 @@ async def after_close(uid, run, who):
 ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assign, "open": a_open,
            "all": _quick(engine.pay_all, "all"), "today": _quick(engine.pay_today, "tod"),
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
-           "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
+           "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
            "post": a_post, "post_late": a_post_late, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
 

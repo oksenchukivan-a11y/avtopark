@@ -59,6 +59,38 @@ def noload(uid, run_id, run, st, invs, next_day, trial=False, cancel=False):
     task.add_done_callback(daily.TASKS.discard)
 
 
+ON_DISPUTE = None                        # функція бота: стара накладна, клієнт не платить — рядок менеджерові
+
+
+def dispute(uid, run_id, run, st, invs, note="", trial=False, cancel=False):
+    """Водій відмітив «не платить / розбирається з менеджером» на старій накладній (або скасував).
+    Одна подія на менеджера: бот шле її менеджерові цієї накладної. Складу це не йде — товар давно віддано."""
+    if not ON_DISPUTE or not invs:
+        return
+    groups = {}
+    for i in invs:
+        groups.setdefault(engine.clean(i.get("manager", "")), []).append(i)
+    for mgr, part in groups.items():
+        evt = dict(_base(uid, run_id, run, st, trial), id=f"{run_id}:od:{part[0]['ref']}",
+                   kind="old_unpaid_cancel" if cancel else "old_unpaid", client_ref=st.get("key", ""), manager=mgr,
+                   note=note, items=[{"inv_no": i["no"], "inv_ref": i["ref"], "sum": i["sum"], "date": i.get("date", "")}
+                                     for i in part])
+
+        async def run_hook(evt=evt):
+            try:
+                out = ON_DISPUTE(evt)
+                if inspect.isawaitable(out):
+                    await out
+            except Exception as e:
+                log.warning("reys: про стару накладну менеджерові не повідомлено (%s): %s", evt["id"], e)
+        try:
+            task = asyncio.get_running_loop().create_task(run_hook())
+        except RuntimeError:
+            return
+        daily.TASKS.add(task)
+        task.add_done_callback(daily.TASKS.discard)
+
+
 def _base(uid, run_id, run, st, trial):
     title = "Навчальний рейс" if run.get("demo") else (run.get("title") or f"Рейс {run.get('day', '')}")
     return {"ts": store.now(), "driver": store.known_people().get(uid) or str(uid), "run_title": title,

@@ -11,7 +11,8 @@ from .tags import LABELS, driver_comment
 from .view import mgr_view
 
 SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує",
-            "NOLOAD": "товару нема в машині"}
+            "NOLOAD": "товару нема в машині",
+            "DISPUTE": "не платить · розбирається менеджер"}
 
 
 def dm(iso: str) -> str:
@@ -331,6 +332,13 @@ def report_parts(run, driver=""):
         out.append((f"🟢 Оплатили · {len(paid)}", "🟢 <b>Оплатили</b>\n" + q(*paid)))
     if rest:
         out.append((f"🟡 Без грошей · {len(rest)}", "🟡 <b>Без грошей і зауваження</b>\n" + q(*rest)))
+    old = e.old_rows(run)                                 # власник 01.12: старі накладні — окремим рядком
+    if old:
+        word = {"dispute": "не платить, у менеджера", "paid": "оплачено", "part": "частково", "open": "без грошей"}
+        head += "\n🕰 " + h(e.old_line(run)[0].upper() + e.old_line(run)[1:])
+        out.append((f"🕰 Старі накладні · {len(old)}", "🕰 <b>Старі накладні (товар віддано раніше)</b>\n" + q(*[
+            f"<b>{h(r['stop'])}</b> · № {h(r['no'])} від {dm(r['date'])} · {e.money(r['sum'])} · {word[r['state']]}"
+            f"{' · ' + h(r['manager']) if r['manager'] else ''}{' — «' + h(r['note']) + '»' if r['note'] else ''}" for r in old])))
     if t["spent"]:
         out.append(("💸 Витрати", "💸 <b>Витрати з каси</b>\n" + q(*[f"− {h(x['kind'])} {e.money(x['sum'])}" for x in run["expenses"]])))
     return head, out

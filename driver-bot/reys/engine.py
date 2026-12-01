@@ -1,5 +1,6 @@
 """Правила рейсу: скільки до збору, як розкласти оплату, коли рейс можна здати."""
-from datetime import datetime
+import os
+from datetime import date, datetime
 
 REASONS = {"acct": "скине на рахунок", "mgr": "домовилась з менеджером",
            "nomoney": "нема грошей", "closed": "зачинено",
@@ -22,7 +23,65 @@ def money(x: float) -> str:
     return s.replace(",", " ").replace(".", ",") + " ₴"
 
 
-OFF = ("SV", "NP", "DATE", "HOLD", "NOLOAD")      # з цими позначками накладна сьогодні не їде; HOLD — склад не погодив її на цей день
+OFF = ("SV", "NP", "DATE", "HOLD", "NOLOAD", "DISPUTE")      # з цими позначками накладна сьогодні не їде; HOLD — склад не погодив її на цей день
+
+
+def old_days() -> int:
+    """Накладна, старша за стільки днів від дня рейсу, — «стара»: товар давно віддано, їдемо лише по гроші."""
+    try:
+        return max(0, int(os.environ.get("REYS_OLD_DAYS", "3")))
+    except ValueError:
+        return 3
+
+
+def is_old(inv, day) -> bool:
+    """Стара неоплачена накладна в маршруті (власник 01.12): менеджер закриває дебіторку й ставить у путівку накладну,
+    товар за якою віддали тижні тому. Не стара — та, яку «Рейс» сам дописав як перенесену чи нову (товар їде сьогодні),
+    і та, де менеджер у заявці сам призначив доставку на ці дні («на понеділок»)."""
+    if inv.get("tail"):
+        return False
+    try:
+        ride = date.fromisoformat(str(day)[:10])
+        if (ride - date.fromisoformat(str(inv.get("date"))[:10])).days <= old_days():
+            return False
+        due_day = inv.get("due_day")
+        return not (due_day and (ride - date.fromisoformat(due_day)).days <= old_days())
+    except (TypeError, ValueError):
+        return False
+
+
+def old_rows(run):
+    """Усі старі накладні рейсу з тим, чим скінчилось: 'dispute' — клієнт не платить, розбирається менеджер;
+    'paid' / 'part' — заплатив усе чи частину; 'open' — ще не відмічено або грошей не дали з іншої причини."""
+    out = []
+    for st in run["stops"]:
+        paid = {a.get("ref"): a for a in ((st.get("status") or {}).get("alloc") or [])}
+        for inv in st["inv"]:
+            tg = set(inv["tags"])
+            if not is_old(inv, run.get("day")) or tg & {"SV", "NP", "DATE", "HOLD", "NOLOAD"}:
+                continue
+            a = paid.get(inv["ref"])
+            state = "dispute" if "DISPUTE" in tg else "open" if not a or a["paid"] < 0.005 else \
+                "paid" if a["paid"] >= a["of"] - 0.005 else "part"
+            out.append({"stop": st["name"], "client_ref": st.get("key", ""), "no": inv["no"], "ref": inv["ref"], "sum": inv["sum"],
+                        "date": inv.get("date", ""), "manager": clean(inv.get("manager", "")), "state": state,
+                        "note": (inv.get("dispute") or {}).get("note", "")})
+    return out
+
+
+def old_line(run) -> str:
+    """Рядок підсумку: «старі накладні: 3 · 4 200 ₴ (оплачено 1, не платить 2) — Оля 2, Саша 1». Порожньо — старих нема."""
+    rows = old_rows(run)
+    if not rows:
+        return ""
+    by = {}
+    for r in rows:
+        by[r["manager"] or "без менеджера"] = by.get(r["manager"] or "без менеджера", 0) + 1
+    n = lambda s: sum(1 for r in rows if r["state"] == s)      # noqa: E731
+    bits = [f"оплачено {n('paid')}"] * bool(n("paid")) + [f"частково {n('part')}"] * bool(n("part")) + \
+           [f"не платить {n('dispute')}"] * bool(n("dispute")) + [f"без грошей {n('open')}"] * bool(n("open"))
+    return (f"старі накладні: {len(rows)} · {money(sum(r['sum'] for r in rows))} ({', '.join(bits)}) — " +
+            ", ".join(f"{m} {k}" for m, k in sorted(by.items(), key=lambda x: -x[1])))
 
 
 def riding(st):

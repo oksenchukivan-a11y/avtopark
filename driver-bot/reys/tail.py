@@ -66,7 +66,7 @@ def label(inv) -> str:
 def _item(st, inv, kind, frm):
     return {"ref": inv["ref"], "no": inv["no"], "sum": engine.orig_sum(st, inv), "date": inv.get("date", ""),
             "key": st["key"], "name": st["name"], "addr": st.get("addr", ""), "manager": inv.get("manager", ""),
-            "comment": inv.get("comment", ""), "tags": [t for t in inv.get("tags", []) if t not in ("DATE", "HOLD", "NOLOAD")],
+            "comment": inv.get("comment", ""), "tags": [t for t in inv.get("tags", []) if t not in ("DATE", "HOLD", "NOLOAD", "DISPUTE")],
             "tail": kind, "tail_from": frm, **({"check": inv["check"]} if inv.get("check") else {})}
 
 

@@ -435,7 +435,7 @@ async function api(act, args){
 }
 const stop = () => S.run && S.run.stops[S.i];
 const SCREENS = {menu:"меню путівок", list:"список точок", card:"картка точки", pick:"вибір накладних", reasons:"не забрав — чому", block:"боржник",
-  noload:"товару нема в машині", problem:"проблема з товаром", items:"список товару", qty:"кількість", expense:"витрата", close:"здача каси", done:"касу здано", veh:"вибір авто",
+  noload:"товару нема в машині", dispute:"стара накладна, не платить", problem:"проблема з товаром", items:"список товару", qty:"кількість", expense:"витрата", close:"здача каси", done:"касу здано", veh:"вибір авто",
   day:"звіт за день", post:"пошта", shut:"бот зачинено", rating:"рейтинг"};
 function whereNow(){ const st = ["card", "pick", "reasons", "block", "problem", "items", "qty"].includes(S.scr) ? stop() : null;
   return (SCREENS[S.scr] || S.scr) + (st ? " · " + st.name : "") + (S.run ? " · " + S.run.title : ""); }
@@ -665,7 +665,8 @@ function rowHtml(st){          // смужка зліва — світлофор
   if (st.debt > 0) sub.push(`<span class="u-red">🔴 борг ${money(st.debt)}</span>`);
   if (st.free && st.due > 0) sub.push(`<span class="u-chip soft org">без оплати</span>`);   // на папері це червона ручка; якщо боргу немає, позначка вже стоїть праворуч
   if (st.flags.length) sub.push("❗ " + esc(st.flags.join(", ")));
-  (st.tails || []).forEach(t => sub.push(`<span class="u-chip soft blu">${esc(t)}</span>`));    // не з путівки: перенесено, після друку, терміново
+  (st.tails || []).forEach(t => sub.push(`<span class="u-chip soft blu">${esc(t)}</span>`));
+  (st.old || []).forEach(d => sub.push(`<span class="u-chip soft org">🕰 стара · від ${esc(d)}</span>`));      // власник 01.12: товар давно віддано, лише оплата    // не з путівки: перенесено, після друку, терміново
   const right = st.free && st.due <= 0 ? `<span class="u-chip soft org">без оплати</span>` : money(st.due);
   return `<div class="u-row"><i class="st ${st.debt > 0 ? "red" : "blu"}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
     <div><div class="nm">${esc(st.name)}</div>${sub.length ? `<div class="sub">${sub.join(" · ")}</div>` : ""}${st.addr ? `<div class="sub">${esc(st.addr)}</div>` : ""}${(st.comments || []).map(c => `<span class="u-memo">💬 ${esc(c)}</span>`).join("")}</div>
@@ -700,7 +701,7 @@ function vList(){
   if (done.length) h += fold("done", "Відмічено", done.length, done.map(doneRow).join(""));
   if (debt.length) h += fold("debt", "🔴 Борги поруч", debt.length, debt.map(rowHtml).join(""));
   if (skip.length) {
-    h += fold("skip", "⏸ Не їдуть сьогодні", skip.length, skip.map(s => `<div class="u-card gry"><b>${esc(s.name)}</b>${s.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}${s.wait.some(w => w.noload) && !s.status ? `<button class="u-btn secondary wide" data-a="nlundo" data-i="${s.i}">↩️ Товар знайшовся — везу</button>` : ""}</div>`).join(""));
+    h += fold("skip", "⏸ Не їдуть сьогодні", skip.length, skip.map(s => `<div class="u-card gry"><b>${esc(s.name)}</b>${s.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}${s.wait.some(w => w.noload) && !s.status ? `<button class="u-btn secondary wide" data-a="nlundo" data-i="${s.i}">↩️ Товар знайшовся — везу</button>` : ""}${s.wait.some(w => w.dispute) && !s.status ? `<button class="u-btn secondary wide" data-a="dundo" data-i="${s.i}">↩️ Все ж платить — повернути</button>` : ""}</div>`).join(""));
   }
   // власник 29.11: «троєточія не помітив би» — три великі кнопки внизу: витрата, здати касу, маршрути (путівки й обидві фірми)
   return [h, [["back", "💸 Витрата", "expense"], ["go", "🏁 Здати касу", "close"], ["back", "🚚 Маршрути", "menu"]]];
@@ -719,10 +720,10 @@ function vCard(){
     <div class="u-tiles">${st.phones.length ? `<a class="u-btn ok wide" ${telAttrs(st.phones[0])}>📞 Салон</a>` : `<span class="u-btn secondary wide" style="opacity:.4">📞 Салон</span>`}
     ${mgrBtns(st) || `<button class="u-btn wide soft" aria-disabled="true" data-a="nophone" data-n="">📞 Менеджер</button>`}</div></div>`;
   if (st.ride.length) h += `<div class="u-card"><b class="u-ttl">📦 Сьогодні${st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}</b>
-    ${st.ride.map(x => `<div class="u-kv"><span>№ ${esc(x.no)}${x.who ? ` · <span class="u-mut">${esc(x.who)}</span>` : ""}${x.bo && !st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}${x.tail ? ` <span class="u-chip soft blu">${esc(x.tail)}</span>` : ""}</span><b>${money(x.orig ?? x.sum)}</b></div>`).join("")}
+    ${st.ride.map(x => `<div class="u-kv"><span>№ ${esc(x.no)}${x.who ? ` · <span class="u-mut">${esc(x.who)}</span>` : ""}${x.bo && !st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}${x.tail ? ` <span class="u-chip soft blu">${esc(x.tail)}</span>` : ""}${x.old ? `<br><span class="u-chip soft org">🕰 стара · від ${esc(x.date)} · лише оплата</span>` : ""}</span><b>${money(x.orig ?? x.sum)}</b></div>`).join("")}
     ${st.probs.map(p => `<div class="u-kv"><span>${esc(p.text)}</span><b class="u-red">${p.cut ? "−" + money(p.cut) : ""}</b></div>`).join("")}
     ${st.after != null ? `<div class="u-kv total"><b>💰 Після повернення</b><b>${money(st.after)}</b></div>` : ""}</div>`;
-  if (st.wait.length) h += `<div class="u-card gry"><b class="u-ttl">⏸ Не їде сьогодні</b>${st.wait.some(w => w.noload) && !st.status ? `<button class="u-btn secondary wide" data-a="nlundo" data-i="${st.i}">↩️ Товар знайшовся — везу</button>` : ""}${st.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}</div>`;
+  if (st.wait.length) h += `<div class="u-card gry"><b class="u-ttl">⏸ Не їде сьогодні</b>${st.wait.some(w => w.noload) && !st.status ? `<button class="u-btn secondary wide" data-a="nlundo" data-i="${st.i}">↩️ Товар знайшовся — везу</button>` : ""}${st.wait.some(w => w.dispute) && !st.status ? `<button class="u-btn secondary wide" data-a="dundo" data-i="${st.i}">↩️ Все ж платить — повернути</button>` : ""}${st.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}</div>`;
   if (st.debts.length) h += `<div class="u-card red"><div class="u-kv"><b>🔴 Борг</b><b>${money(st.debt)}</b></div>
     ${st.debts.map(d => `<div class="u-kv"><span>${esc(d.name)}${d.who ? ` · <span class="u-mut">${esc(d.who)}</span>` : ""}</span><b>${money(d.sum)}</b></div>`).join("")}</div>`;
   else if (st.over > 0) h += `<div class="u-card grn"><div>🟢 У клієнта переплата ${money(st.over)}</div></div>`;
@@ -739,20 +740,32 @@ function vCard(){
       h += `<button class="u-btn left" data-a="pick"><span>💵 Інша сума, окремі накладні</span></button>`;
     }
     h += `<div class="u-tiles">${st.due > 0 ? `<button class="u-btn danger wide" data-a="reasons">🚫 Не забрав</button>` : ""}
-      ${st.ride.length ? `<button class="u-btn secondary wide" data-a="problem">⚠️ Товар</button>` : ""}</div>`;
+      ${st.ride.some(x => !x.old) ? `<button class="u-btn secondary wide" data-a="problem">⚠️ Товар</button>` : ""}</div>`;
+    // власник 01.12: стара накладна — товар віддано тижні тому, клієнт каже «не платитиму, розбирайтесь»
+    if (st.ride.some(x => x.old)) h += `<button class="u-btn left" data-a="dispute"><span>🗣 Не платить — розбирається з менеджером<br><span class="u-sub" style="font-weight:500">стара накладна: товар давно віддано</span></span></button>`;
     // водій 30.11: «у путівці вони є, а по факту ми їх не веземо — товару в нас немає»
-    if (st.ride.length) h += `<button class="u-btn left" data-a="noload"><span>📦 Товару нема в машині<br><span class="u-sub" style="font-weight:500">склад не поклав — точка не висітиме</span></span></button>`;
+    if (st.ride.some(x => !x.old)) h += `<button class="u-btn left" data-a="noload"><span>📦 Товару нема в машині<br><span class="u-sub" style="font-weight:500">склад не поклав — точка не висітиме</span></span></button>`;
     if (st.due > 0) dock.push(["go", `💵 Забрав усе<br>${money(st.due)}`, "all"]);
     else if (st.free) dock.push(["go", "✅ Віддав товар", "given"]);
   }
   return [h, dock];
 }
+function vDispute(){           // стара накладна: клієнт не платить — одразу менеджерові, у борги рейсу з позначкою «стара»
+  const st = stop(), sel = S.dl || [], old = st.ride.filter(x => x.old);
+  const sum = old.reduce((a, x) => a + (sel.includes(x.ref) ? x.sum : 0), 0);
+  return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="u-h2">🗣 Не платить — розбирається з менеджером</div>
+    <div class="u-mut">Товар за цією накладною віддали раніше. Вона одразу піде менеджерові, а з рейсу зніметься — точка не висітиме.</div>
+    <div class="u-pay">${old.map(x => `<button class="u-chk${sel.includes(x.ref) ? " on" : ""}" data-a="dtick" data-r="${esc(x.ref)}"><span class="bx">${sel.includes(x.ref) ? "✓" : ""}</span><span class="t">№ ${esc(x.no)}<div class="u-sub">від ${esc(x.date)}${x.mgr ? " · " + esc(x.mgr) : ""}</div></span><span class="s">${money(x.sum)}</span></button>`).join("")}</div>
+    <div class="u-sub">Що сказав клієнт? Необов'язково — можна надиктувати 🎙 з клавіатури</div>
+    <div class="u-own"><textarea id="dnote" rows="3" placeholder="Наприклад: накладної вже нема, товар давно привезли">${esc(S.dnote || "")}</textarea></div>`,
+    [["back", "← Назад", "card"], [sel.length ? "go" : "go off", `🗣 Передати менеджеру<br>${money(sum)}`, "dsave"]]];
+}
 function vNoload(){            // склад погодив, а в машину не поклав: накладна не їде сьогодні й переходить на наступний день
-  const st = stop(), sel = S.nl || [];
-  const sum = st.ride.reduce((a, x) => a + (sel.includes(x.ref) ? x.sum : 0), 0);
+  const st = stop(), sel = S.nl || [], ride = st.ride.filter(x => !x.old);      // старі — лише оплата, товару за ними не шукаємо
+  const sum = ride.reduce((a, x) => a + (sel.includes(x.ref) ? x.sum : 0), 0);
   return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="u-h2">📦 Товару нема в машині</div>
     <div class="u-mut">Познач накладні, яких склад не поклав. Вони перейдуть на наступний день, склад і власник дізнаються одразу.</div>
-    <div class="u-pay">${st.ride.map(x => `<button class="u-chk${sel.includes(x.ref) ? " on" : ""}" data-a="nltick" data-r="${esc(x.ref)}"><span class="bx">${sel.includes(x.ref) ? "✓" : ""}</span><span class="t">№ ${esc(x.no)}</span><span class="s">${money(x.sum)}</span></button>`).join("")}</div>`,
+    <div class="u-pay">${ride.map(x => `<button class="u-chk${sel.includes(x.ref) ? " on" : ""}" data-a="nltick" data-r="${esc(x.ref)}"><span class="bx">${sel.includes(x.ref) ? "✓" : ""}</span><span class="t">№ ${esc(x.no)}</span><span class="s">${money(x.sum)}</span></button>`).join("")}</div>`,
     [["back", "← Назад", "card"], [sel.length ? "go" : "go off", `📦 Не їде сьогодні<br>${money(sum)}`, "nlsave"]]];
 }
 function alloc(st, amount){
@@ -935,7 +948,8 @@ function vClose(){
   if (t.back) rows.push(`<div class="u-kv"><span>📦 Товар повернувся</span><b>${t.back} ${plural(t.back, "точка", "точки", "точок")}</b></div>`);
   if (t.probs) rows.push(`<div class="u-kv"><span>⚠️ Проблеми з товаром</span><b>${t.probs} ${plural(t.probs, "позиція", "позиції", "позицій")}</b></div>`);
   if (rows.length) h += `<div class="u-card">${rows.join("")}</div>`;
-  else if (!t.left) h += `<div class="u-card grn"><div>🟢 Усе забрано, повернень немає</div></div>`;
+  else if (!t.left && !r.old_line) h += `<div class="u-card grn"><div>🟢 Усе забрано, повернень немає</div></div>`;
+  if (r.old_line) h += `<div class="u-card org"><div>🕰 ${esc(r.old_line[0].toUpperCase() + r.old_line.slice(1))}</div></div>`;
   if (t.left) { h += `<div class="u-card red"><div><b>Ще ${t.left} ${plural(t.left, "точка", "точки", "точок")} без відмітки.</b> Касу здати не можна.</div></div>`; return [h, [["back wide", "← До списку", "list"]]]; }
   const ask = r.day_report || "ask";     // звіт за день — один на день: у другому маршруті вдруге не питаємо
   if (S.cfg.daily && ask === "ask") return [h, [["back", "← Назад", "list"], ["go", "Далі: звіт за день →", "today"]]];
@@ -950,8 +964,8 @@ function vDone(){
     ${d.firms ? `<div class="u-grp">Ще на сьогодні</div>` + firmsHtml(d.firms, true) : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
-const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
-const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", noload:"card", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
+const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, dispute:vDispute, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
+const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", noload:"card", dispute:"card", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
 
 const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go off":"primary", "go soft":"soft", "blue wide":"outline"};
 function drawDock(dock){       // унизу — «назад» і одна головна синя дія екрана
@@ -1014,7 +1028,12 @@ const A = {
   left: () => mark("none", {reason:S.why || "nomoney", left:false}),
   leftyes: () => mark("none", {reason:S.why || "nomoney", left:true}),
   problem: () => go("problem"),
-  noload: () => { S.nl = stop().ride.map(x => x.ref); go("noload"); },      // одним дотиком — усі; зайве можна зняти
+  noload: () => { S.nl = stop().ride.filter(x => !x.old).map(x => x.ref); go("noload"); },
+  dispute: () => { S.dl = stop().ride.filter(x => x.old).map(x => x.ref); S.dnote = ""; go("dispute"); },
+  dtick: d => { S.dnote = $("dnote") ? $("dnote").value : S.dnote; S.dl = S.dl.includes(d.r) ? S.dl.filter(x => x !== d.r) : S.dl.concat(d.r); render(true); },
+  dsave: async () => { const note = $("dnote") ? $("dnote").value : ""; const j = await api("dispute", {i:S.i, refs:S.dl, note});
+    if (j) { S.dnote = ""; buzz("success"); toast("Передав менеджеру"); go("list"); } },
+  dundo: async d => { if (await api("dispute_undo", {i:+d.i})) { toast("Повернув у рейс"); go("list"); } },      // одним дотиком — усі; зайве можна зняти
   nltick: d => { S.nl = S.nl.includes(d.r) ? S.nl.filter(x => x !== d.r) : S.nl.concat(d.r); render(true); },
   nlsave: async () => { const j = await api("noload", {i:S.i, refs:S.nl}); if (j) { buzz("success"); toast("Записав: сьогодні не їде, склад знає"); go("list"); } },
   nlundo: async d => { if (await api("noload_undo", {i:+d.i})) { toast("Повернув у рейс"); go("list"); } },

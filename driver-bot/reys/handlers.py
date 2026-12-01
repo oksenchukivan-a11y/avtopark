@@ -128,7 +128,7 @@ def sent(msg):
 
 def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, people=None,
           vehicles=None, km_for=None, to_reports=None, on_damage_photo=None, expected_parcels=None, on_return=None,
-          on_noload=None, on_cash_closed=None):
+          on_noload=None, on_cash_closed=None, on_old_unpaid=None):
     """Викликати один раз у main() ПЕРЕД підключенням основного роутера бота.
     people — необов'язковий словник {tg_id: ім'я водія}, щоб власник бачив імена, а не номери.
     vehicles — {код авто: назва}: з ним у рейсі з'являється «Звіт за день» (авто, ящики, пошта, стан авто).
@@ -156,6 +156,7 @@ def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, p
     fold.init()
     returns.ON_RETURN = on_return
     kasa.ON_CLOSED = on_cash_closed       # on_cash_closed(шлях) — після справжньої здачі каси файл для бухгалтерії готовий
+    returns.ON_DISPUTE = on_old_unpaid     # on_old_unpaid(подія) — стара накладна, клієнт не платить: рядок менеджерові
     returns.ON_NOLOAD = on_noload          # on_noload(подія) — склад погодив накладну, а в машину не поклав (або скасовано)
     daily.set_fleet(vehicles)
     daily.KM_FOR, daily.TO_REPORTS, daily.ON_PHOTO, daily.PARCELS = km_for, to_reports, on_damage_photo, expected_parcels
