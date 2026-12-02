@@ -278,6 +278,22 @@ async def a_assign(uid, a):
 
 
 async def a_start(uid, a):
+    """Водій, що сам узяв путівку (01.12), закріплюється за нею лише коли рейс справді відкрився. Якщо відкрити
+    не вийшло — у нього свій рейс із грошима, 1С не відповіла, путівку вже здано — закріплення знімаємо: інакше він
+    займав би місце в чужому екіпажі й ділив би з ним навпіл рейс, якого не їхав."""
+    took = []
+    try:
+        out = await _start(uid, a, took)
+    except BaseException:
+        for ref in took:
+            store.crew_del(ref, uid)
+        raise
+    if took:
+        hd.act(uid, "self_assign")
+    return out
+
+
+async def _start(uid, a, took):
     what, admin = str(a.get("id", "")), uid == hd.ADMIN
     if what == "demo":
         if not hd.demo_allowed(uid):
@@ -286,9 +302,10 @@ async def a_start(uid, a):
     elif what.startswith("sn:") and admin:
         run = hd.load_snapshot(what[3:])
     elif what.startswith("1c:") and re.fullmatch(r"[0-9a-f-]{36}", what[3:]):
-        if not admin and uid not in store.crew(what[3:]) and hd.may_take(uid, what[3:]):
+        if not admin and uid not in store.crew(what[3:]) and what[3:] not in store.closed_refs(ignore=hd.trial_ids()) \
+                and hd.may_take(uid, what[3:]):
             store.crew_add(what[3:], uid, uid)             # Іван 01.12: водій обрав путівку сам — закріплюємо за ним
-            hd.act(uid, "self_assign")
+            took.append(what[3:])
         if not hd.may_open(uid, what[3:]):                 # перевіряємо до 1С: чужу путівку навіть не читаємо
             raise Bad("Цю путівку за тобою не закріплено")
         if not admin and store.sheet_run(what[3:])[0]:     # напарник уже відкрив — у 1С вдруге не ходимо

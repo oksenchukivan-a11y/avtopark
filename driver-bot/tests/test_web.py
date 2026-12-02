@@ -518,6 +518,43 @@ def test_driver_takes_a_free_sheet_himself():
     asyncio.run(go())
 
 
+def test_failed_self_assign_leaves_no_trace_in_the_crew():
+    """Самозакріплення не має лишати сліду, якщо рейс не відкрився: інакше водій займає місце в чужому екіпажі
+    й ділить навпіл рейс, якого не їхав (store.shares рахує по закріпленнях)."""
+    async def go():
+        async with Drivers() as app:
+            handlers.TESTERS.add(555)
+            keep = handlers.load_run
+            try:
+                # 1) у водія свій рейс із грошима — іншу путівку він не відкриє й за нею не закріпиться
+                await app.call("start", who=333, id="1c:" + SHEET)
+                await app.call("all", who=333, i=0)
+                r = (await app.call("start", who=333, id="1c:" + OTHER))[1]
+                assert not r["ok"] and "здай" in r["msg"] and store.crew(OTHER) == []
+                assert [x["id"] for x in (await app.call("menu", who=444))[1]["menu"]["sheets"]] == ["1c:" + SHEET, "1c:" + OTHER]
+                # 2) 1С не віддала путівку — закріплення знято
+                async def boom(ref):
+                    raise web.onec.OneCError("немає зв'язку")
+                handlers.load_run = boom
+                assert not (await app.call("start", who=444, id="1c:" + OTHER))[1]["ok"] and store.crew(OTHER) == []
+                handlers.load_run = keep
+                # 3) путівку здано одним водієм — другий до неї вже не «доклеїться», частка лишається 100 %
+                await mark_all(app, 333)
+                assert (await app.call("close", who=333))[1]["ok"]
+                r = (await app.call("start", who=555, id="1c:" + SHEET))[1]
+                assert not r["ok"] and store.crew(SHEET) == [333]
+                assert store.shares(handlers.today())[333] == [(SHEET, 1.0, [])]
+                # вдала спроба — закріплює, як і має
+                seen = []
+                handlers.ON_ACT = lambda uid, what: seen.append((uid, what))
+                assert (await app.call("start", who=444, id="1c:" + OTHER))[1]["ok"] and store.crew(OTHER) == [444]
+                assert (444, "self_assign") in seen
+            finally:
+                handlers.TESTERS.discard(555)
+                handlers.load_run, handlers.ON_ACT = keep, None
+    asyncio.run(go())
+
+
 def test_open_run_with_marks_is_not_dropped():
     """Відкритий рейс з грошима не скидається новим: водій спершу здає касу; повторне відкриття нічого не стирає."""
     async def go():
