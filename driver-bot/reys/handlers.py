@@ -71,6 +71,17 @@ def may_open(uid, sheet_ref) -> bool:
     return uid == ADMIN or uid in store.crew(sheet_ref)
 
 
+def may_take(uid, sheet_ref, team=None) -> bool:
+    """Іван 01.12: «хай закріпляються самі, водії самі вибирають маршрут». Водій бачить і бере путівку, де він уже
+    в екіпажі або де ще є місце (до CREW_MAX) і її не відкрив сторонній."""
+    team = list(store.crew(sheet_ref) if team is None else team)
+    if uid in team:
+        return True
+    if uid not in TESTERS or len(team) >= CREW_MAX:
+        return False
+    return not store.taken_by(sheet_ref, set(team) | {uid} | trial_ids())
+
+
 def guard_start(uid, new_run, force=False):
     """Перед відкриттям рейсу. Повертає True, якщо цей самий рейс уже відкрито (нічого робити не треба).
     Рейс з відмітками не скидається: у ньому гроші, які ще не здано касиру."""

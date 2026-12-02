@@ -61,7 +61,8 @@ async def proposal(day: date):
             have |= {i["ref"] for i in st["inv"]}
             stops.append({"key": st["key"], "client_ref": st["key"], "name": st["name"], "addr": st.get("addr", ""), "manager": st.get("manager", ""),
                           "inv": [_inv(i) for i in st["inv"]], "debt": st.get("sheet_debt", 0.0), "debts": st.get("debts"),
-                          "why": "debt" if st.get("where") == "debt" else "route", "sheet": s["Ref_Key"]})
+                          "why": "debt" if st.get("where") == "debt" else "route", "sheet": s["Ref_Key"],
+                          "where": run.get("where") or ""})                     # напрямок путівки — склад ділить маршрут (Іван 01.12)
     done, _ = tail.past(hd.trial_ids())                            # уже довезене вдруге не пропонуємо
     extra = [dict(it, why="moved") for it in tail.waits_for(day) if it["ref"] not in have and it["ref"] not in done]
     have |= {it["ref"] for it in extra}
@@ -91,7 +92,7 @@ async def proposal(day: date):
     for it in extra:
         st = by.setdefault(it["key"], {"key": it["key"], "client_ref": it["key"], "name": it["name"], "addr": it.get("addr", ""),
                                        "manager": it.get("manager", ""), "inv": [], "debt": 0.0, "debts": None,
-                                       "why": it["why"], "sheet": ""})
+                                       "why": it["why"], "sheet": "", "where": "Суми · місто"})
         st["inv"].append(dict(_inv(it), why=it["why"], **{"from": it.get("tail_from", "")}))
     return {"sheets": sheets, "stops": stops + list(by.values())}
 
@@ -183,13 +184,28 @@ async def fetch_items(refs, ride: date):
     return out
 
 
+def run_dir(where, dirs):
+    """Ключ напрямку рейсу за назвою путівки («Ромни · Недригайлів» → «Ромни»; «Суми · місто» → «Суми»). Склад дає мапу міст."""
+    if not isinstance(dirs, dict) or not where:
+        return ""
+    first = str(where).split(" · ")[0].strip()
+    if first.startswith("Суми"):
+        return "Суми"
+    for k, cities in dirs.items():
+        if first == k or first in (cities or []):
+            return k
+    return ""
+
+
 async def apply(run, appr, live=False):
     """Робить рейс таким, як погодив склад: їдуть рівно погоджені накладні. Зайві з путівки стають «склад сьогодні
     не відвантажує», погоджені поза путівкою (перенесені, виписані після друку) дописуються. Повертає додане.
     Якщо список порожній або в ньому немає жодної знайомої накладної — нічого не чіпаємо: краще путівка, ніж порожній рейс.
     live — рейс уже відкритий (склад погодив або змінив список після виїзду): відмічених точок не чіпаємо й точок
     не прибираємо, щоб у водія нічого не зсунулось; те, що склад повернув у список, знову їде."""
-    allow = {str(r) for c in appr.get("clients") or [] if isinstance(c, dict) for r in (c.get("inv_refs") or [])}
+    mine = run_dir(run.get("where"), appr.get("dirs"))          # Іван 01.12: міські не їдуть у Ромни, Шостка не змішується з Ромнами
+    allow = {str(r) for c in appr.get("clients") or [] if isinstance(c, dict)
+             if not mine or not c.get("dir") or c.get("dir") == mine for r in (c.get("inv_refs") or [])}
     have = {i["ref"] for s in run["stops"] for i in s["inv"]}
     missing = allow - have
     items = [it for it in tail.waits_for(run["day"]) if it["ref"] in missing]

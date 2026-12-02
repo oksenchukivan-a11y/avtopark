@@ -476,28 +476,45 @@ class Drivers:
         await self.app.__aexit__(*a)
 
 
-def test_driver_opens_only_own_sheet():
-    """Чужу путівку не відкрити ні зі списку, ні за її кодом; власник закріплює путівку за водієм."""
+def test_driver_takes_a_free_sheet_himself():
+    """Власник 01.12: «хай закріпляються самі, водії самі вибирають маршрут». Водій бачить вільні путівки дня й бере
+    будь-яку, де ще є місце в екіпажі; повний екіпаж і чужий відкритий рейс для стороннього закриті. Знімки й
+    закріплення інших — як і раніше, лише власникові."""
     async def go():
         async with Drivers() as app:
-            j = (await app.call("state", who=333))[1]
-            assert j["menu"]["sheets"] == [] and "не закріплено" in j["menu"]["note"] and "people" not in j["menu"]
-            assert not (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"]           # знає код — все одно ні
-            assert not (await app.call("start", who=333, id="sn:2026-11-25_1301_8389"))[1]["ok"]   # знімки — лише власнику
-            assert not (await app.call("assign", who=333, id="1c:" + SHEET, to=333))[1]["ok"]  # сам собі не закріпить
-            await app.call("state", who=444)
-            m = (await app.call("state"))[1]["menu"]                                             # власник бачить усе
-            assert [s["id"] for s in m["sheets"]] == ["1c:" + SHEET, "1c:" + OTHER]
-            assert {p["id"] for p in m["people"]} == {333, 444}
-            assert not (await app.call("assign", id="1c:" + SHEET, to=999))[1]["ok"]           # не з нашого списку
-            m = (await app.call("assign", id="1c:" + SHEET, to=333))[1]["menu"]
-            assert m["sheets"][0]["crew"] == [333] and m["sheets"][0]["who"] == "Тест"
-            j = (await app.call("state", who=333))[1]
-            assert [s["id"] for s in j["menu"]["sheets"]] == ["1c:" + SHEET]                    # тепер бачить свою
-            assert (await app.call("state", who=444))[1]["menu"]["sheets"] == []                # сусід — ні
-            assert not (await app.call("start", who=444, id="1c:" + SHEET))[1]["ok"]
-            assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]["totals"]["left"] == 5
-            assert (await app.call("start", id="1c:" + SHEET))[1]["ok"]                         # власник — будь-яку
+            handlers.TESTERS.add(555)
+            try:
+                j = (await app.call("state", who=333))[1]
+                assert [s["id"] for s in j["menu"]["sheets"]] == ["1c:" + SHEET, "1c:" + OTHER]   # обидві вільні — бачить обидві
+                assert "people" not in j["menu"]
+                assert not (await app.call("start", who=333, id="sn:2026-11-25_1301_8389"))[1]["ok"]   # знімки — лише власнику
+                assert not (await app.call("assign", who=333, id="1c:" + SHEET, to=444))[1]["ok"]  # закріплює інших лише власник
+                m = (await app.call("state"))[1]["menu"]                                             # власник бачить усе
+                assert [s["id"] for s in m["sheets"]] == ["1c:" + SHEET, "1c:" + OTHER]
+                assert {333, 444} <= {p["id"] for p in m["people"]}
+                assert not (await app.call("assign", id="1c:" + SHEET, to=999))[1]["ok"]           # не з нашого списку
+                seen = []
+                handlers.ON_ACT = lambda uid, what: seen.append((uid, what))
+                j = (await app.call("start", who=333, id="1c:" + SHEET))[1]                        # узяв сам
+                assert j["ok"] and j["run"]["totals"]["left"] == 5 and store.crew(SHEET) == [333]
+                assert (333, "self_assign") in seen
+                handlers.ON_ACT = None
+                m = (await app.call("state"))[1]["menu"]
+                assert m["sheets"][0]["crew"] == [333] and m["sheets"][0]["who"] == "Тест"
+                j = (await app.call("start", who=444, id="1c:" + SHEET))[1]                        # напарник зайшов у той самий рейс
+                assert j["ok"] and store.crew(SHEET) == [333, 444] and runs_count() == 1
+                # екіпаж повний: третій цю путівку не бачить і за кодом не відкриє; вільну — бачить
+                j = (await app.call("state", who=555))[1]
+                assert [s["id"] for s in j["menu"]["sheets"]] == ["1c:" + OTHER]
+                r = (await app.call("start", who=555, id="1c:" + SHEET))[1]
+                assert not r["ok"] and "не закріплено" in r["msg"] and store.crew(SHEET) == [333, 444]
+                assert (await app.call("start", id="1c:" + SHEET))[1]["ok"]                         # власник — будь-яку
+                # пробний рейс власника по вільній путівці водієві не заважає її взяти
+                assert (await app.call("start", id="1c:" + OTHER))[1]["ok"]
+                assert (await app.call("start", who=555, id="1c:" + OTHER))[1]["ok"] and store.crew(OTHER) == [555]
+            finally:
+                handlers.TESTERS.discard(555)
+                handlers.ON_ACT = None
     asyncio.run(go())
 
 
@@ -971,7 +988,8 @@ def test_crew_of_two_shares_one_run_and_one_cash():
             total = [m for m in sent if isinstance(m, SendMessage) and "здано" in m.text]
             assert len(total) == 1 and total[0].chat_id == ME and "Перший + Другий" in total[0].text
             j = (await app.call("state", who=333))[1]
-            assert j["run"] is None and runs_count("closed") == 1 and j["menu"]["sheets"] == []   # здана путівка зникає
+            assert j["run"] is None and runs_count("closed") == 1
+            assert [x["id"] for x in j["menu"]["sheets"]] == ["1c:" + OTHER]                      # здана зникає, вільна лишається
             for who in (333, 444):                                                               # і вдруге не відкривається
                 j = (await app.call("start", who=who, id="1c:" + SHEET))[1]
                 assert not j["ok"] and "вже здано" in j["msg"] and j["run"] is None
@@ -1026,7 +1044,9 @@ def test_crew_rules_and_trial_runs():
             j = (await app.call("assign", id="1c:" + SHEET, to=333, on=False))[1]                # порожній рейс знятого водія зникає
             assert j["ok"] and store.crew(SHEET) == [] and runs_count() == 0
             assert (await app.call("state", who=333))[1]["run"] is None
-            assert not (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"]
+            # з 01.12 водії беруть путівку самі, тож знятий власником може взяти вільну знову — це вже не заборона
+            assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"] and store.crew(SHEET) == [333]
+            await app.call("assign", id="1c:" + SHEET, to=333, on=False)
             await app.call("assign", id="1c:" + SHEET, to=333)
             await app.call("assign", id="1c:" + SHEET, to=444)
             assert (await app.call("assign", id="1c:" + SHEET, to=0))[1]["ok"] and store.crew(SHEET) == []   # зняти всіх
@@ -1425,8 +1445,8 @@ def test_two_firms_two_runs_and_separate_cash():
                 await app.call("assign", f="bk", id="1c:" + BK, to=333)
                 m = (await app.call("menu", who=333))[1]["menu"]
                 assert [(c["f"], c["name"], c["open"], c["left"], c["sheets"]) for c in m["firms"]] == \
-                    [("pk", "Проф", False, 9, 1), ("bk", "Белка", False, 9, 1)]
-                assert [x["id"] for x in m["sheets"]] == ["1c:" + SHEET]               # у списку — путівки своєї фірми
+                    [("pk", "Проф", False, 77, 2), ("bk", "Белка", False, 9, 1)]   # у Профа ще й вільна путівка (01.12)
+                assert [x["id"] for x in m["sheets"]] == ["1c:" + SHEET, "1c:" + OTHER]   # у списку — путівки своєї фірми
                 mb = (await app.call("menu", who=333, f="bk"))[1]
                 assert mb["firm"] == "bk" and [x["id"] for x in mb["menu"]["sheets"]] == ["1c:" + BK]
                 assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]["title"]

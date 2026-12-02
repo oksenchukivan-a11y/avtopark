@@ -177,7 +177,7 @@ async def menu(uid, day=None, quick=False):
             seen = []
             for s in await day_sheets(day, quick):
                 team = own.get(s["Ref_Key"], [])
-                if admin or (uid in team and s["Ref_Key"] not in done):   # здану путівку водієві вже не показуємо
+                if admin or (s["Ref_Key"] not in done and hd.may_take(uid, s["Ref_Key"], team)):   # Іван 01.12: водій сам обирає напрямок; здану не показуємо
                     seen.append((s, team))
             labels = await asyncio.gather(*(hd.sheet_label(s) for s, _ in seen))   # назви — разом, а не по черзі
             for (s, team), (name, sub) in zip(seen, labels):
@@ -188,7 +188,7 @@ async def menu(uid, day=None, quick=False):
                     row.update(crew=team, who=" + ".join(names.get(t, str(t)) for t in team), done=ref in done)
                 sheets.append(row)
             if not sheets:
-                note = f"За {day:%d.%m} путівок у 1С ще немає." if admin else "Путівку за тобою ще не закріплено."
+                note = f"За {day:%d.%m} путівок у 1С ще немає." if admin else f"За {day:%d.%m} вільних путівок ще немає."
         except onec.OneCError as e:
             note = f"1С не відповідає: {e}"
     if admin:
@@ -222,7 +222,7 @@ async def firm_card(uid, firm, day):
             return card
         try:
             own, done = store.crews(), store.closed_refs(ignore=hd.trial_ids())
-            every = [s for s in await day_sheets(day, quick=True) if uid == hd.ADMIN or uid in own.get(s["Ref_Key"], [])]
+            every = [s for s in await day_sheets(day, quick=True) if uid == hd.ADMIN or hd.may_take(uid, s["Ref_Key"], own.get(s["Ref_Key"], []))]
             mine = [s for s in every if s["Ref_Key"] not in done]
             card["closed"] = len(every) - len(mine)                       # по скількох путівках касу вже здано
             for s in mine:
@@ -286,6 +286,9 @@ async def a_start(uid, a):
     elif what.startswith("sn:") and admin:
         run = hd.load_snapshot(what[3:])
     elif what.startswith("1c:") and re.fullmatch(r"[0-9a-f-]{36}", what[3:]):
+        if not admin and uid not in store.crew(what[3:]) and hd.may_take(uid, what[3:]):
+            store.crew_add(what[3:], uid, uid)             # Іван 01.12: водій обрав путівку сам — закріплюємо за ним
+            hd.act(uid, "self_assign")
         if not hd.may_open(uid, what[3:]):                 # перевіряємо до 1С: чужу путівку навіть не читаємо
             raise Bad("Цю путівку за тобою не закріплено")
         if not admin and store.sheet_run(what[3:])[0]:     # напарник уже відкрив — у 1С вдруге не ходимо
