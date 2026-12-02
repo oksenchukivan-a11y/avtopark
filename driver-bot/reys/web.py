@@ -184,6 +184,8 @@ async def menu(uid, day=None, quick=False):
                 ref = s["Ref_Key"]
                 row = {"id": "1c:" + ref, "title": name, "sub": sub,
                        "mates": [names.get(t, str(t)) for t in team if t != uid]}    # з ким їдеш
+                if not admin:                             # своя чи ще ні; зі своєї можна вийти до першої відмітки
+                    row.update(mine=uid in team, leave=uid in team and not hd.leave_block(uid, ref))
                 if admin:
                     row.update(crew=team, who=" + ".join(names.get(t, str(t)) for t in team), done=ref in done)
                 sheets.append(row)
@@ -264,6 +266,7 @@ async def a_assign(uid, a):
             if store.taken_by(ref, set(team) | {to} | hd.trial_ids()):
                 raise Bad("Цю путівку вже відкрив інший водій")
             store.crew_add(ref, to, uid)
+        store.crew_on(ref, to)                                    # власник закріпив — заборону «зняв власник» знято
     else:                                                         # зняти одного або всіх
         gone = [to] if to else list(team)
         rid, by, run = store.sheet_run(ref)
@@ -273,6 +276,7 @@ async def a_assign(uid, a):
             store.drop(rid)                                       # порожній рейс знятого водія більше нічий
         for t in gone:
             store.crew_del(ref, t)
+            store.crew_off(ref, t, uid)                           # знятий власником сам цю путівку вже не візьме
     hd.act(uid, f"assign:{to}")
     return {"menu": await menu(uid, quick=True)}
 
@@ -304,6 +308,10 @@ async def _start(uid, a, took):
     elif what.startswith("1c:") and re.fullmatch(r"[0-9a-f-]{36}", what[3:]):
         if not admin and uid not in store.crew(what[3:]) and what[3:] not in store.closed_refs(ignore=hd.trial_ids()) \
                 and hd.may_take(uid, what[3:]):
+            mates = store.crew(what[3:])
+            if mates and a.get("pair") is not True:        # путівку вже взяв інший: спершу питаємо «їдеш удвох?»
+                names = store.known_people()
+                return {"ask_pair": {"id": what, "names": [names.get(t, str(t)) for t in mates]}}
             store.crew_add(what[3:], uid, uid)             # Іван 01.12: водій обрав путівку сам — закріплюємо за ним
             took.append(what[3:])
         if not hd.may_open(uid, what[3:]):                 # перевіряємо до 1С: чужу путівку навіть не читаємо
@@ -329,6 +337,25 @@ async def _start(uid, a, took):
     run_id = store.create(uid, run)
     store.log(run_id, uid, "start", sheet=run["sheet_no"], stops=len(engine.route(run)), via="app")
     return {}
+
+
+async def a_leave(uid, a):
+    """Водій виходить з путівки, яку взяв сам чи випадково (02.12): поки в рейсі немає його відміток і грошей."""
+    what = str(a.get("id", ""))
+    if uid == hd.ADMIN or not what.startswith("1c:") or not re.fullmatch(r"[0-9a-f-]{36}", what[3:]):
+        raise Bad("Не знаю такої путівки")
+    ref = what[3:]
+    if uid not in store.crew(ref):
+        raise Bad("Ти не в екіпажі цієї путівки")
+    why = hd.leave_block(uid, ref)
+    if why:
+        raise Bad(why)
+    rid, by, run = store.sheet_run(ref)
+    if rid and by == uid:
+        store.drop(rid)                                    # порожній рейс того, хто вийшов, більше нічий
+    store.crew_del(ref, uid)
+    hd.act(uid, "self_leave")
+    return {"menu": await menu(uid, quick=True)}
 
 
 async def a_open(uid, a):
@@ -952,7 +979,7 @@ async def after_close(uid, run, who):
             log.warning("reys: підсумок рейсу %s не надіслано: %s", cid, e)
 
 
-ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assign, "open": a_open,
+ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "leave": a_leave, "assign": a_assign, "open": a_open,
            "all": _quick(engine.pay_all, "all"), "today": _quick(engine.pay_today, "tod"),
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
            "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,

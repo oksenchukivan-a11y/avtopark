@@ -581,8 +581,12 @@ function vMenu(){
   if (m.sheets.length) h += `<div class="u-mut">Яку путівку відкрити?</div>`;
   else if (!m.note && !S.run) h += `<div class="u-card">Путівок на сьогодні ще немає.</div>`;
   m.sheets.forEach(s => {
-    const mates = !m.people && s.mates && s.mates.length ? `<br><span class="u-sub" style="font-weight:500">👥 удвох з ${esc(s.mates.join(", "))} · усе навпіл</span>` : "";
-    h += `<button class="u-btn left" data-a="start" data-id="${esc(s.id)}"><span><b>${s.done ? "🏁" : "📄"} ${esc(s.title)}</b>${s.done ? ` <span class="u-sub">касу здано</span>` : ""}${s.sub ? `<br><span class="u-sub" style="font-weight:500">${esc(s.sub)}</span>` : ""}${mates}</span></button>`;
+    // з 01.12 водій бере путівку сам: своя — «твоя»; яку вже взяв інший — видно, з ким доведеться їхати
+    const mates = m.people || !(s.mates && s.mates.length) ? "" : s.mine === false
+      ? `<br><span class="u-sub" style="font-weight:500">👤 уже взяв: ${esc(s.mates.join(", "))} · можна удвох</span>`
+      : `<br><span class="u-sub" style="font-weight:500">👥 удвох з ${esc(s.mates.join(", "))} · усе навпіл</span>`;
+    h += `<button class="u-btn left" data-a="start" data-id="${esc(s.id)}"><span><b>${s.done ? "🏁" : s.mine ? "✅" : "📄"} ${esc(s.title)}</b>${s.mine ? ` <span class="u-chip soft grn">твоя</span>` : ""}${s.done ? ` <span class="u-sub">касу здано</span>` : ""}${s.sub ? `<br><span class="u-sub" style="font-weight:500">${esc(s.sub)}</span>` : ""}${mates}</span></button>`;
+    if (s.leave) h += `<button class="u-btn secondary wide" data-a="leave" data-id="${esc(s.id)}">🚪 Вийти з цієї путівки</button>`;
     if (m.people && s.id.startsWith("1c:")) {      // власник складає екіпаж: один або двоє водіїв
       const crew = s.crew || [], full = crew.length >= (m.crew_max || 2);
       h += `<div class="u-togs"><span class="u-sub" style="align-self:center">Екіпаж:</span>${m.people.length ? m.people.map(p => {
@@ -823,6 +827,12 @@ function zPhoto(file){            // стискаємо на телефоні: �
   img.onerror = () => toast("Фото не відкрилось. Спробуй ще раз.");
   img.src = url;
 }
+function vPair(){               // путівку вже взяв інший водій: приєднатися — це спільний рейс і каса, усе навпіл
+  const p = S.pair || {names:[]};
+  return [`<div class="u-center"><div style="font-size:56px">👥</div><div class="u-h2">Їдеш удвох з ${esc(p.names.join(", "))}?</div>
+    <div class="u-mut">Цю путівку вже взяв інший водій. Якщо так — рейс і каса у вас спільні, усе навпіл.</div></div>`,
+    [["back", "Ні, назад", "tomenu"], ["go", "👥 Так, удвох", "pairyes"]]];
+}
 function vDispute(){           // стара накладна: клієнт не платить — одразу менеджерові, у борги рейсу з позначкою «стара»
   const st = stop(), sel = S.dl || [], old = st.ride.filter(x => x.old);
   const sum = old.reduce((a, x) => a + (sel.includes(x.ref) ? x.sum : 0), 0);
@@ -1037,8 +1047,8 @@ function vDone(){
     ${d.firms ? `<div class="u-grp">Ще на сьогодні</div>` + firmsHtml(d.firms, true) : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
-const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, dispute:vDispute, zitems:vZitems, zqty:vZqty, zfree:vZfree, zok:vZok, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
-const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", noload:"card", dispute:"card", zitems:"card", zqty:"zitems", zfree:"zitems", zok:"zitems", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
+const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, pair:vPair, dispute:vDispute, zitems:vZitems, zqty:vZqty, zfree:vZfree, zok:vZok, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
+const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", noload:"card", pair:"menu", dispute:"card", zitems:"card", zqty:"zitems", zfree:"zitems", zok:"zitems", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
 
 const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go off":"primary", "go soft":"soft", "blue wide":"outline"};
 function drawDock(dock){       // унизу — «назад» і одна головна синя дія екрана
@@ -1051,12 +1061,12 @@ function drawDock(dock){       // унизу — «назад» і одна го
   }).join("");
 }
 function render(keep){
-  if (!["done", "menu", "shut", "rating"].includes(S.scr) && !S.run && !(S.scr === "post" && S.late)) S.scr = "menu";
+  if (!["done", "menu", "shut", "rating", "pair"].includes(S.scr) && !S.run && !(S.scr === "post" && S.late)) S.scr = "menu";
   if (S.scr === "list" && S.cfg.daily && S.run && !(S.run.vehicles || []).length) S.scr = "veh";   // спершу — яким авто
   const y = keep ? window.scrollY : 0, focus = keep && document.activeElement && document.activeElement.id === "sum";
   const [html, dock] = V[S.scr]();
   // власник 30.11: «мої клацання нікуди ні на що не впливають» — на пробному й навчальному рейсі це видно на кожному екрані
-  const trial = S.scr === "done" ? S.done && S.done.trial : S.run && S.run.trial && !["menu", "shut", "rating"].includes(S.scr);
+  const trial = S.scr === "done" ? S.done && S.done.trial : S.run && S.run.trial && !["menu", "shut", "rating", "pair"].includes(S.scr);
   $("main").innerHTML = (trial ? `<div class="u-modbar">🧪 Пробно — нікуди не піде: ні складу, ні касиру, ні у звіти</div>` : "") + html;
   drawDock(dock);
   window.scrollTo(0, y);
@@ -1075,7 +1085,12 @@ const A = {
   expense: () => { S.sum = ""; go("expense"); },
   close: () => go("close"),
   menu: async () => { if (await api("menu")) go("menu"); },
-  start: async d => { if (await api("start", {id:d.id, force:!!S.run})) { S.open = {}; go("list"); } },
+  start: async d => { const j = await api("start", {id:d.id, force:!!S.run, pair:d.pair === "1"});
+    if (j && j.ask_pair) { S.pair = j.ask_pair; return go("pair"); }      // «їдеш удвох з …?» — закріплення ще не було
+    if (j) { S.open = {}; go("list"); } },
+  pairyes: () => A.start({id:S.pair.id, pair:"1"}),
+  leave: d => { const yes = async () => { if (await api("leave", {id:d.id})) { toast("Вийшов з путівки"); go("menu"); } };
+    if (tg && tg.showConfirm) tg.showConfirm("Вийти з цієї путівки? Її зможе взяти інший водій.", ok => { if (ok) yes(); }); else if (confirm("Вийти з цієї путівки? Її зможе взяти інший водій.")) yes(); },
   assign: async d => {           // фішка перемикається одразу, сервер підтверджує слідом
     const s = ((S.menu || {}).sheets || []).find(x => x.id === d.id), was = s ? (s.crew || []).slice() : [], to = +d.to, on = d.on === "1";
     if (s) { s.crew = on ? was.concat(to) : was.filter(x => x !== to); render(true); }

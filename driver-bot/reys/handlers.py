@@ -79,7 +79,26 @@ def may_take(uid, sheet_ref, team=None) -> bool:
         return True
     if uid not in TESTERS or len(team) >= CREW_MAX:
         return False
+    if store.crew_is_off(sheet_ref, uid):                # власник зняв — сам уже не візьме, поки той не закріпить знову
+        return False
     return not store.taken_by(sheet_ref, set(team) | {uid} | trial_ids())
+
+
+def leave_block(uid, sheet_ref) -> str:
+    """Чому водій не може сам вийти з путівки (порожньо — може). Вийти можна, поки в рейсі немає його відміток і грошей;
+    той, хто рейс відкрив, — лише поки рейс зовсім порожній, бо рейс записано на нього."""
+    if sheet_ref in store.closed_refs():
+        return "Касу по цій путівці вже здано"
+    rid, by, run = store.sheet_run(sheet_ref)
+    if not rid:
+        return ""
+    mine = any((s.get("status") or {}).get("by") == uid for s in run["stops"]) or \
+        any(t.get("by") == uid for s in run["stops"] for t in s.get("zabir") or [])
+    if mine:
+        return "У рейсі вже є твої відмітки. Вийти можна лише до першої відмітки."
+    if by == uid and engine.has_marks(run):
+        return "У рейсі вже є відмітки напарника. Екіпаж змінить власник після здачі каси."
+    return ""
 
 
 def guard_start(uid, new_run, force=False):

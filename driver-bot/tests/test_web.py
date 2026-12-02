@@ -501,8 +501,15 @@ def test_driver_takes_a_free_sheet_himself():
                 handlers.ON_ACT = None
                 m = (await app.call("state"))[1]["menu"]
                 assert m["sheets"][0]["crew"] == [333] and m["sheets"][0]["who"] == "Тест"
-                j = (await app.call("start", who=444, id="1c:" + SHEET))[1]                        # напарник зайшов у той самий рейс
-                assert j["ok"] and store.crew(SHEET) == [333, 444] and runs_count() == 1
+                # путівку вже взяв інший: спершу питання «їдеш удвох?»; «ні» — жодного закріплення
+                m = (await app.call("menu", who=444))[1]["menu"]["sheets"][0]
+                assert (m["mine"], m["mates"]) == (False, ["Тест"])
+                j = (await app.call("start", who=444, id="1c:" + SHEET))[1]
+                assert j["ok"] and j["ask_pair"] == {"id": "1c:" + SHEET, "names": ["Тест"]} and j["run"] is None
+                assert store.crew(SHEET) == [333] and runs_count() == 1
+                j = (await app.call("start", who=444, id="1c:" + SHEET, pair=True))[1]              # «так, удвох» — той самий рейс
+                assert j["ok"] and "ask_pair" not in j and store.crew(SHEET) == [333, 444] and runs_count() == 1
+                assert (await app.call("start", who=444, id="1c:" + SHEET))[1].get("ask_pair") is None   # уже свій — без питань
                 # екіпаж повний: третій цю путівку не бачить і за кодом не відкриє; вільну — бачить
                 j = (await app.call("state", who=555))[1]
                 assert [s["id"] for s in j["menu"]["sheets"]] == ["1c:" + OTHER]
@@ -552,6 +559,47 @@ def test_failed_self_assign_leaves_no_trace_in_the_crew():
             finally:
                 handlers.TESTERS.discard(555)
                 handlers.load_run, handlers.ON_ACT = keep, None
+    asyncio.run(go())
+
+
+def test_driver_leaves_a_sheet_before_his_first_mark():
+    """Узяв не ту путівку або випадково приєднався — водій виходить сам, поки в рейсі немає його відміток і грошей.
+    Після першої своєї відмітки чи здачі каси — лише через власника."""
+    async def go():
+        async with Drivers() as app:
+            seen = []
+            handlers.ON_ACT = lambda uid, what: seen.append((uid, what))
+            try:
+                # сам узяв, нічого не відмітив — вийшов: рейс зник, путівка знову вільна для всіх
+                await app.call("start", who=333, id="1c:" + SHEET)
+                m = (await app.call("menu", who=333))[1]["menu"]["sheets"][0]
+                assert (m["mine"], m["leave"]) == (True, True)
+                j = (await app.call("leave", who=333, id="1c:" + SHEET))[1]
+                assert j["ok"] and j["run"] is None and store.crew(SHEET) == [] and runs_count() == 0
+                assert (333, "self_leave") in seen
+                assert [(x["id"], x["mine"]) for x in j["menu"]["sheets"]] == [("1c:" + SHEET, False), ("1c:" + OTHER, False)]
+                assert not (await app.call("leave", who=333, id="1c:" + SHEET))[1]["ok"]            # уже не в екіпажі
+                assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"]                # вихід — не заборона
+                # напарник приєднався й передумав: виходить, рейс першого лишається
+                await app.call("start", who=444, id="1c:" + SHEET, pair=True)
+                assert (await app.call("leave", who=444, id="1c:" + SHEET))[1]["ok"]
+                assert store.crew(SHEET) == [333] and runs_count() == 1
+                # є відмітка напарника — той, хто відкрив рейс, уже не вийде; напарник зі своєю відміткою — теж
+                await app.call("start", who=444, id="1c:" + SHEET, pair=True)
+                await app.call("all", who=444, i=0)
+                for who in (333, 444):
+                    r = (await app.call("leave", who=who, id="1c:" + SHEET))[1]
+                    assert not r["ok"] and "відмітки" in r["msg"], who
+                assert (await app.call("menu", who=444))[1]["menu"]["sheets"] == [] or \
+                    not [x for x in (await app.call("menu", who=444))[1]["menu"]["sheets"] if x["id"] == "1c:" + SHEET and x["leave"]]
+                assert store.crew(SHEET) == [333, 444]
+                # власникові ця дія не потрібна; здана путівка — не виходять
+                assert not (await app.call("leave", id="1c:" + SHEET))[1]["ok"]
+                await mark_all(app, 333)
+                assert (await app.call("close", who=333))[1]["ok"]
+                assert not (await app.call("leave", who=444, id="1c:" + SHEET))[1]["ok"] and store.crew(SHEET) == [333, 444]
+            finally:
+                handlers.ON_ACT = None
     asyncio.run(go())
 
 
@@ -1169,8 +1217,13 @@ def test_crew_rules_and_trial_runs():
             j = (await app.call("assign", id="1c:" + SHEET, to=333, on=False))[1]                # порожній рейс знятого водія зникає
             assert j["ok"] and store.crew(SHEET) == [] and runs_count() == 0
             assert (await app.call("state", who=333))[1]["run"] is None
-            # з 01.12 водії беруть путівку самі, тож знятий власником може взяти вільну знову — це вже не заборона
-            assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"] and store.crew(SHEET) == [333]
+            # знятий власником ту саму путівку сам уже не візьме й не побачить; іншу вільну — так
+            r = (await app.call("start", who=333, id="1c:" + SHEET))[1]
+            assert not r["ok"] and store.crew(SHEET) == []
+            assert [x["id"] for x in (await app.call("menu", who=333))[1]["menu"]["sheets"]] == ["1c:" + OTHER]
+            assert [x["id"] for x in (await app.call("menu", who=444))[1]["menu"]["sheets"]] == ["1c:" + SHEET, "1c:" + OTHER]
+            await app.call("assign", id="1c:" + SHEET, to=333)                                   # власник дозволив — знову може
+            assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"]
             await app.call("assign", id="1c:" + SHEET, to=333, on=False)
             await app.call("assign", id="1c:" + SHEET, to=333)
             await app.call("assign", id="1c:" + SHEET, to=444)

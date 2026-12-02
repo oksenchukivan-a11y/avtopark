@@ -29,6 +29,8 @@ def init():
         CREATE TABLE IF NOT EXISTS reys_assign(sheet_ref TEXT PRIMARY KEY, tg_id INTEGER NOT NULL, by_id INTEGER, ts TEXT);
         CREATE TABLE IF NOT EXISTS reys_crew(sheet_ref TEXT NOT NULL, tg_id INTEGER NOT NULL, by_id INTEGER, ts TEXT,
             PRIMARY KEY(sheet_ref, tg_id));
+        CREATE TABLE IF NOT EXISTS reys_crew_off(sheet_ref TEXT NOT NULL, tg_id INTEGER NOT NULL, by_id INTEGER, ts TEXT,
+            PRIMARY KEY(sheet_ref, tg_id));
         CREATE TABLE IF NOT EXISTS reys_people(tg_id INTEGER PRIMARY KEY, name TEXT, seen TEXT);
         CREATE TABLE IF NOT EXISTS reys_titles(sheet_ref TEXT PRIMARY KEY, title TEXT, points INTEGER, ts TEXT);
         CREATE TABLE IF NOT EXISTS reys_screen(tg_id INTEGER PRIMARY KEY, chat_id INTEGER, msg_id INTEGER);
@@ -287,6 +289,23 @@ def crew_add(sheet_ref, tg_id, by_id):
     with db() as c:
         c.execute("INSERT OR IGNORE INTO reys_crew(sheet_ref, tg_id, by_id, ts) VALUES(?,?,?,?)",
                   (sheet_ref, int(tg_id), by_id, now()))
+
+
+def crew_off(sheet_ref, tg_id, by_id):
+    """Власник зняв водія з путівки: сам він її вже не візьме, доки власник не закріпить знову."""
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO reys_crew_off(sheet_ref, tg_id, by_id, ts) VALUES(?,?,?,?)",
+                  (sheet_ref, int(tg_id), by_id, now()))
+
+
+def crew_on(sheet_ref, tg_id):
+    with db() as c:
+        c.execute("DELETE FROM reys_crew_off WHERE sheet_ref=? AND tg_id=?", (sheet_ref, int(tg_id)))
+
+
+def crew_is_off(sheet_ref, tg_id) -> bool:
+    with db() as c:
+        return bool(c.execute("SELECT 1 FROM reys_crew_off WHERE sheet_ref=? AND tg_id=?", (sheet_ref, int(tg_id))).fetchone())
 
 
 def crew_del(sheet_ref, tg_id=None):
