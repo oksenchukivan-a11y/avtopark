@@ -25,7 +25,7 @@ REAL = "Document_РеализацияТоваровУслуг"
 FIELDS = ("run_id", "tg_id", "day", "sheet_ref", "route", "vehicle", "boxes", "points", "pieces", "boxes_received",
           "boxes_sent", "vehicle_ok", "damage_vehicle", "damage_desc", "damage_photo", "hours_fact", "km", "km_detail",
           "share", "km_owner", "full_boxes", "full_points", "full_pieces", "started_at", "closed_at", "test", "src",
-          "sent", "sent_mode", "vehicle_log", "ts")
+          "sent", "sent_mode", "vehicle_log", "ts", "own")
 
 
 def enabled() -> bool:
@@ -42,13 +42,15 @@ def init():
             hours_fact REAL, km REAL, km_detail TEXT, share REAL, km_owner INTEGER,
             full_boxes REAL, full_points REAL, full_pieces REAL, started_at TEXT, closed_at TEXT,
             test INTEGER DEFAULT 0, src TEXT DEFAULT 'reys', sent INTEGER DEFAULT 0, sent_mode TEXT, vehicle_log TEXT, ts TEXT,
-            UNIQUE(run_id, tg_id));
+            own INTEGER DEFAULT 0, UNIQUE(run_id, tg_id));
         CREATE TABLE IF NOT EXISTS reys_photo_wait(tg_id INTEGER PRIMARY KEY, run_id INTEGER, ts TEXT);
         """)
         have = {r["name"] for r in c.execute("PRAGMA table_info(reys_daily)")}
         for col in ("sent_mode", "vehicle_log"):
             if col not in have:
                 c.execute(f"ALTER TABLE reys_daily ADD COLUMN {col} TEXT")
+        if "own" not in have:        # чиї числа в рядку: 1 — сам здавав касу, 2 — здав свій звіт окремо, 0 — частка зі звіту напарника
+            c.execute("ALTER TABLE reys_daily ADD COLUMN own INTEGER DEFAULT 0")
 
 
 def look(code, raw):
@@ -211,8 +213,9 @@ def cars_today(tg_id, day):
     return [c for c in (r["vehicle"].split(",") if r else []) if c in VEHICLES]
 
 
-def write(run_id, run, team, test):
-    """Рядок на кожного з екіпажу. Швидко й без мережі — штуки та кілометри дописуються слідом (enrich)."""
+def write(run_id, run, team, test, by=None):
+    """Рядок на кожного з екіпажу. Швидко й без мережі — штуки та кілометри дописуються слідом (enrich).
+    by — хто здавав касу: це його числа; напарник може здати свій звіт окремо до кінця дня (own_report)."""
     d, share = run["daily"], round(1 / len(team), 4)
     started, closed = store.run_times(run_id)
     try:
@@ -232,7 +235,8 @@ def write(run_id, run, team, test):
             damage_photo=None, hours_fact=hours, km=None, km_detail=None, share=share, km_owner=1 if n == 0 else 0,
             full_boxes=d["boxes"], full_points=points, full_pieces=None, started_at=started, closed_at=closed,
             test=1 if test else 0, src={"add": "reys-add", "later": "reys-part"}.get(d.get("part"), "reys"), sent=0, sent_mode=None,
-            vehicle_log=json.dumps(run.get("vehicle_log") or [], ensure_ascii=False), ts=store.now()))
+            vehicle_log=json.dumps(run.get("vehicle_log") or [], ensure_ascii=False), ts=store.now(),
+            own=1 if t == by else 0))
     with store.db() as c:
         c.executemany(f"INSERT OR REPLACE INTO reys_daily({', '.join(FIELDS)}) VALUES({', '.join('?' * len(FIELDS))})",
                       [tuple(r[f] for f in FIELDS) for r in rows])
@@ -295,12 +299,14 @@ async def enrich(run_id, run):
     await push(run_id)
 
 
-async def push(run_id, amend=None):
+async def push(run_id, amend=None, only=None):
     """Запис у старий звіт (лише з REYS_TO_REPORTS=1). amend — що змінилось після здачі каси (зараз тільки 'post'):
     тоді вже надісланий рядок іде ще раз із позначкою amend, і бот має замінити ним попередній, а не додати."""
     if os.environ.get("REYS_TO_REPORTS") != "1" or not TO_REPORTS:
         return
     for r in rows(run_id=run_id):
+        if only and r["tg_id"] != only:                            # свій звіт напарника: іде лише його рядок
+            continue
         if r["test"] or (r["sent"] and not amend):
             continue                                               # навчальні й пробні рейси в зарплату не йдуть ніколи
         try:
@@ -331,10 +337,24 @@ def late(tg_id, day=None):
              "received": full(r, "boxes_received")} for r in got]
 
 
-def amend_post(run_id, sent, received):
-    """Пошта після здачі каси: нові числа за рейс, кожному з екіпажу — його частка. Повертає (було, стало)."""
+def amend_post(run_id, sent, received, by=None):
+    """Пошта після здачі каси: нові числа за рейс, кожному з екіпажу — його частка. Повертає (було, стало).
+    Хто здав свій звіт окремо (own=2), у того пошта своя: він міняє лише свій рядок, а чужий допис його рядка не чіпає."""
     now = {"sent": _count(sent or 0, "Відправив", 3000), "received": _count(received or 0, "Отримав", 3000)}
     run = store.closed(run_id)
+    with store.db() as c:
+        mine = c.execute("SELECT own, share, boxes_sent, boxes_received FROM reys_daily WHERE run_id=? AND tg_id=?",
+                         (run_id, by)).fetchone() if by else None
+    if mine and mine["own"] == 2:
+        full = lambda k: int(round((mine[k] or 0) / (mine["share"] or 1)))      # noqa: E731
+        was = {"sent": full("boxes_sent"), "received": full("boxes_received")}
+        if run and isinstance((run.get("daily_own") or {}).get(str(by)), dict):
+            run["daily_own"][str(by)].update(now)
+            store.amend(run_id, run)
+        with store.db() as c:
+            c.execute("UPDATE reys_daily SET boxes_sent=ROUND(? * share, 2), boxes_received=ROUND(? * share, 2), ts=? "
+                      "WHERE run_id=? AND tg_id=?", (now["sent"], now["received"], store.now(), run_id, by))
+        return was, now
     was = {}
     if run:                                                        # у самому рейсі теж — щоб підсумки не розходились
         was = {k: (run.get("daily") or {}).get(k, 0) for k in ("sent", "received")}
@@ -344,12 +364,73 @@ def amend_post(run_id, sent, received):
         store.amend(run_id, run)
     with store.db() as c:
         c.execute("UPDATE reys_daily SET boxes_sent=ROUND(? * share, 2), boxes_received=ROUND(? * share, 2), ts=? "
-                  "WHERE run_id=?", (now["sent"], now["received"], store.now(), run_id))
+                  "WHERE run_id=? AND COALESCE(own, 0)<>2", (now["sent"], now["received"], store.now(), run_id))
     return was, now
 
 
-def start_push(run_id, amend):
-    task = asyncio.get_running_loop().create_task(push(run_id, amend))
+def owed(tg_id, day=None):
+    """Рейси, де касу сьогодні здав напарник, а ця людина свого звіту за день ще не здала. Власник 02.12: «коли один
+    водій закрив маршрут, у іншого теж закрився, і він не може здати звіт за день» — тож другий здає свій до кінця дня.
+    Гроші тут ні до чого: каса здана один раз. Навчальних і пробних рейсів тут немає.
+    mode: 'ask' — повний звіт (ящики, пошта, авто); 'add' — свій звіт дня вже є, тут лише ящики цього рейсу."""
+    day = str(day or datetime.now().date())
+    with store.db() as c:
+        got = c.execute(
+            "SELECT d.run_id, d.route, d.day, d.share, d.src, d.vehicle, d.boxes_sent, d.boxes_received, "
+            "(SELECT tg_id FROM reys_daily x WHERE x.run_id=d.run_id AND x.own=1 LIMIT 1) AS by_row, "
+            "(SELECT tg_id FROM reys_events e WHERE e.run_id=d.run_id AND e.action='close' ORDER BY e.id DESC LIMIT 1) AS by_log "
+            "FROM reys_daily d WHERE d.tg_id=? AND substr(d.closed_at, 1, 10)=? AND COALESCE(d.test, 0)=0 "
+            "AND COALESCE(d.own, 0)=0 AND d.share<1 ORDER BY d.closed_at, d.run_id", (tg_id, day)).fetchall()
+        mine = {r["day"] for r in c.execute("SELECT day FROM reys_daily WHERE tg_id=? AND COALESCE(test, 0)=0 "
+                                            "AND src='reys' AND own IN (1, 2)", (tg_id,))}
+    out, busy = [], None
+    for r in got:
+        by = r["by_row"] or r["by_log"]
+        if by == tg_id:                                            # сам і здавав (рядки, записані до цієї колонки)
+            continue
+        mode = "add" if r["day"] in mine or any(x["mode"] == "ask" and x["day"] == r["day"] for x in out) else "ask"
+        if r["src"] == "reys-part" and mode == "ask":             # повний звіт дня відкладено на другий маршрут:
+            busy = store.other_open(tg_id) if busy is None else busy      # якщо людина й сама в ньому — спитають там
+            if busy:
+                continue
+        full = lambda k: int(round((r[k] or 0) / (r["share"] or 1)))      # noqa: E731
+        out.append({"run": r["run_id"], "title": r["route"] or "", "mode": mode, "by": by, "day": r["day"],
+                    "cars": [x for x in (r["vehicle"] or "").split(",") if x],
+                    "sent": full("boxes_sent"), "received": full("boxes_received")})
+    return out
+
+
+def own_report(run_id, tg_id, d):
+    """Свій звіт за день від того, хто касу не здавав. Міняє лише його рядок: частка та сама (у парі — навпіл),
+    числа — його. Каса, рядок напарника й підсумок рейсу лишаються як були. Повертає (що записано, рейс, режим).
+    Кидає ValueError з текстом для водія."""
+    todo = next((x for x in owed(tg_id) if x["run"] == run_id), None)
+    run = store.closed(run_id)
+    if not todo or not run:
+        raise ValueError("Свій звіт можна здати тільки в день рейсу")
+    if todo["mode"] == "ask":
+        got = check(run, d)
+    else:
+        if not isinstance(d, dict) or d.get("boxes") in (None, ""):
+            raise ValueError("Скільки ящиків у цьому рейсі?")
+        got = {"boxes": _count(d.get("boxes"), "Ящики", 3000)}
+    with store.db() as c:
+        if todo["mode"] == "ask":
+            c.execute("UPDATE reys_daily SET boxes=ROUND(? * share, 2), full_boxes=?, boxes_sent=ROUND(? * share, 2), "
+                      "boxes_received=ROUND(? * share, 2), vehicle_ok=?, damage_vehicle=?, damage_desc=?, src='reys', "
+                      "own=2, ts=? WHERE run_id=? AND tg_id=?",
+                      (got["boxes"], got["boxes"], got["sent"], got["received"], 1 if got["ok"] else 0,
+                       got["damage_vehicle"], got["damage_desc"], store.now(), run_id, tg_id))
+        else:
+            c.execute("UPDATE reys_daily SET boxes=ROUND(? * share, 2), full_boxes=?, own=2, ts=? WHERE run_id=? AND tg_id=?",
+                      (got["boxes"], got["boxes"], store.now(), run_id, tg_id))
+    run.setdefault("daily_own", {})[str(tg_id)] = dict(got)
+    store.amend(run_id, run)
+    return got, run, todo["mode"]
+
+
+def start_push(run_id, amend, only=None):
+    task = asyncio.get_running_loop().create_task(push(run_id, amend, only))
     TASKS.add(task)
     task.add_done_callback(TASKS.discard)
     return task

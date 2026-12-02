@@ -199,7 +199,9 @@ async def menu(uid, day=None, quick=False):
     out = {"sheets": sheets, "note": note, "locked": bool(run and engine.has_marks(run) and not admin),
            "demo": os.environ.get("REYS_DEMO") == "1"}      # кнопка навчального рейсу — лише коли його ввімкнено для всіх
     if daily.enabled():
-        out["late"] = daily.late(uid)                             # касу здано, а на пошту ще поїде — дописує тут
+        owed = daily.owed(uid)                                    # касу здав напарник — свій звіт за день здається тут
+        out["owed"] = [dict(x, by=names.get(x["by"]) or "напарник") for x in owed]
+        out["late"] = [x for x in daily.late(uid) if x["run"] not in {o["run"] for o in owed}]   # пошту — після свого звіту
     out["rating"] = rating.view(uid) is not None                  # є що показати — в меню з'являється кнопка «Рейтинг»
     if len(firms()) > 1:                                          # два склади — дві плашки з числом незакритих точок
         out["firms"] = [await firm_card(uid, f, day) for f in firms()]
@@ -735,11 +737,53 @@ async def a_post_late(uid, a):
     if run_id not in {x["run"] for x in daily.late(uid)}:
         raise Bad("Пошту можна дописати тільки в день рейсу")
     try:
-        was, now = daily.amend_post(run_id, a.get("sent"), a.get("received"))
+        was, now = daily.amend_post(run_id, a.get("sent"), a.get("received"), by=uid)
     except ValueError as e:
         raise Bad(str(e)) from None
     store.log(run_id, uid, "post_late", was=was, **now)
     daily.start_push(run_id, "post")
+    return {"menu": await menu(uid, quick=True)}
+
+
+async def a_own_report(uid, a):
+    """Свій звіт за день від того з екіпажу, хто касу не здавав (власник 02.12). Тільки в день рейсу, тільки свій рядок;
+    каса вдруге не здається. Числа розійшлися з напарниковими — власник бачить обидва."""
+    if not daily.enabled():
+        raise Bad("Звіт за день ще не ввімкнено")
+    try:
+        run_id = int(a.get("run"))
+    except (TypeError, ValueError):
+        raise Bad("Рейс не знайдено") from None
+    try:
+        got, run, mode = daily.own_report(run_id, uid, a.get("daily"))
+    except ValueError as e:
+        raise Bad(str(e)) from None
+    store.log(run_id, uid, "daily_own", **got)
+    daily.start_push(run_id, "own", only=uid)
+    bot, names = STATE["bot"], store.known_people()
+    me = names.get(uid) or str(uid)
+    if bot and got.get("ok") is False:                   # пошкодження: фото — в чат, власник дізнається одразу
+        daily.wait_photo(uid, run_id)
+        car = daily.car_name(got["damage_vehicle"])
+        try:
+            hd.sent(await bot.send_message(uid, f"📷 <b>Надішли сюди фото пошкодження</b>\n{car}: {got['damage_desc']}",
+                                           parse_mode="HTML"))
+            if hd.ADMIN and hd.ADMIN != uid:
+                await bot.send_message(hd.ADMIN, f"⚠️ <b>Пошкодження авто {car}</b>\n{me}: {got['damage_desc']}",
+                                       parse_mode="HTML")
+        except Exception as e:
+            log.warning("reys: про пошкодження зі свого звіту не повідомлено: %s", e)
+    first = run.get("daily") or {}                       # числа того, хто здавав касу
+    keys = ([] if first.get("part") == "later" else ["boxes"]) + \
+           (["sent", "received"] if mode == "ask" and not first.get("part") else [])     # порівнюємо лише те, що питали в обох
+    if bot and hd.ADMIN and hd.ADMIN != uid and any(got.get(k) != first.get(k) for k in keys):
+        line = lambda d: f"📦 {d.get('boxes', 0)}" + (f" · 📤 {d.get('sent', 0)} · 📥 {d.get('received', 0)}" if "sent" in keys else "")  # noqa: E731
+        try:
+            title = view.run_view(run).get("title", "")
+            await bot.send_message(hd.ADMIN, f"⚠️ <b>Екіпаж назвав різні числа</b> · {title}\nЗдавав касу: {line(first)}\n"
+                                             f"{me}: {line(got)}", parse_mode="HTML")
+        except Exception as e:
+            log.warning("reys: про різні числа екіпажу не повідомлено: %s", e)
     return {"menu": await menu(uid, quick=True)}
 
 
@@ -878,14 +922,14 @@ async def a_close(uid, a, who=""):
     if run.get("daily"):
         try:                                             # каса вже здана — збій звіту її не скасовує
             test = bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids())
-            daily.write(run_id, run, team_of(uid, run), test)
+            daily.write(run_id, run, team_of(uid, run), test, by=uid)
             store.log(run_id, uid, "daily", **run["daily"])
             daily.start_enrich(run_id, run)              # штуки з 1С і кілометри — слідом, водій не чекає
             if not run["daily"]["ok"]:
                 daily.wait_photo(uid, run_id)
         except Exception:
             log.exception("reys: звіт за день не записано (рейс %s)", run_id)
-    await after_close(uid, run, who)
+    await after_close(uid, run, who, run_id)
     v = view.run_view(run)
     d = run.get("daily") or {}                           # «ще поїдеш на пошту?» — лише у справжньому рейсі й поки пошту не вписано
     late_run = run_id if d and not (d.get("sent") or d.get("received")) and any(x["run"] == run_id for x in daily.late(uid)) else None
@@ -916,7 +960,7 @@ def team_of(uid, run):
     return team if uid in team else [uid]
 
 
-async def after_close(uid, run, who):
+async def after_close(uid, run, who, run_id=None):
     """Чат чиститься: кнопку рейсу прибираємо в усього екіпажу. Підсумок іде касиру, а не водієві."""
     bot = STATE["bot"]
     if not bot:
@@ -932,6 +976,18 @@ async def after_close(uid, run, who):
             store.set_screen(t, None, None)
     name = " + ".join(names.get(t) or (who if t == uid else str(t)) for t in team)
     trial = uid in hd.trial_ids()                        # власник 30.11: «мої клацання нікуди ні на що не впливають»
+    for t in team:                                       # власник 02.12: касу здав один — другий ще здає свій звіт за день
+        if t == uid or run_id is None or not any(x["run"] == run_id for x in daily.owed(t)):
+            continue
+        try:
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+            kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+                text="📋 Здати свій звіт", web_app=WebAppInfo(url=launch_url()))]])
+            sent = await bot.send_message(t, f"📋 <b>Касу здав {names.get(uid) or who or 'напарник'}.</b>\n"
+                                             f"Здай свій звіт за день — до кінця дня ⬇️", reply_markup=kb, parse_mode="HTML")
+            store.set_screen(t, sent.chat.id, sent.message_id)
+        except Exception as e:
+            log.warning("reys: напарникові про свій звіт не написано: %s", e)
     d = run.get("daily") or {}
     if d and not d["ok"]:                                # фото пошкодження — у чаті, як у старому звіті
         try:
@@ -985,7 +1041,7 @@ ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "leave": a_leave,
            "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,
            "zabir_items": a_zabir_items, "zabir_take": a_zabir_take, "zabir_undo": a_zabir_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
-           "post": a_post, "post_late": a_post_late, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
+           "post": a_post, "post_late": a_post_late, "own_report": a_own_report, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
 
 
 # ---------- веб ----------

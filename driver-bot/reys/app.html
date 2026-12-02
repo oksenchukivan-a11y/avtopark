@@ -567,7 +567,7 @@ function whoSheet(st){
 /* ---------- екрани ---------- */
 function vMenu(){
   const m = S.menu || {sheets:[]};
-  let h = `<div class="u-head"><span class="u-h1">🚚 Рейс</span></div>` + firmsHtml(m.firms);
+  let h = `<div class="u-head"><span class="u-h1">🚚 Рейс</span></div>` + firmsHtml(m.firms) + owedHtml(m.owed);   // свій звіт — угорі: його чекають до кінця дня
   if (m.locked)          // у рейсі вже є гроші чи відмітки — його не можна загубити
     return [h + `<div class="u-card red"><b>У тебе відкритий рейс з відмітками.</b><div>Спершу здай у ньому касу.</div></div>`, [["back wide", "← До рейсу", "list"]]];
   if (S.run) {               // власник 28.11: «не зрозумів» — кажемо, що саме станеться і що натиснути
@@ -610,6 +610,9 @@ function firmsHtml(firms, other){
     const sub = c.err ? "1С не відповідає" : c.left > 0 ? `${plural(c.left, "точка", "точки", "точок")} ще не закрито` : c.open ? "усі точки відмічено" : c.closed ? "касу здано" : "путівок немає";
     return `<div role="button" data-a="firm" data-f="${c.f}" class="${tone}${c.f === S.f && !other ? " on" : ""}"><b>${c.left}</b><span>${FIRM[c.f] || esc(c.name)}</span><span class="u-cap">${sub}</span></div>`;
   }).join("")}</div>`;
+}
+function owedHtml(owed){        // власник 02.12: касу здав напарник — свій звіт за день здаєш тут, до кінця дня
+  return (owed || []).map(o => `<button class="u-btn left primary" data-a="own" data-run="${o.run}"><span><b>📋 ${o.mode === "add" ? "Вписати ящики рейсу" : "Здати свій звіт за день"}</b><br><span class="u-sub" style="font-weight:500;color:inherit;opacity:.85">${esc(o.title)} · касу здав ${esc(o.by)}</span></span></button>`).join("");
 }
 function lateHtml(late){        // касу здано, а день ще не скінчився: пошту можна дописати. Один рядок на день, навчальних рейсів тут немає
   const l = late && late[0];
@@ -1006,17 +1009,46 @@ function vDay(){               // те, що раніше було вечірн�
   h += `</div>`;
   return [h, [["back", "← Назад", "close"], [dayNeed() ? "go soft" : "go", `🏁 Здаю касу<br>${money(S.run.totals.hand)}`, "hand"]]];
 }
+function vOwn(){               // свій звіт того, хто касу не здавав: ті самі питання, без грошей
+  const o = S.own;
+  if (!S.day) S.day = {boxes:"", sent: o.sent ? String(o.sent) : "", received: o.received ? String(o.received) : "", ok:null, car:"", desc:""};
+  const d = S.day, cars = o.cars || [], dock = [["back", "← Назад", "unown"], [dayNeed() ? "go soft" : "go", "📋 Здаю звіт", "ownsave"]];
+  const head = `<div class="u-mut">${esc(o.title)}. Касу здав ${esc(o.by)} — тут тільки твій звіт.</div>`;
+  const boxes = q => `<div class="u-card" id="c-boxes"><b class="u-ttl">📦 ${q}</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div><div class="u-sub">Число на весь екіпаж — ділиться навпіл.</div></div>`;
+  if (o.mode === "add") return [`<div class="u-h2">📦 Ящики цього рейсу</div>${head}${boxes("Скільки ящиків у цьому рейсі?")}`, dock];
+  let h = `<div class="u-h2">📋 Мій звіт за день</div>${head}${boxes("Скільки ящиків розвезли?")}
+    <div class="u-card"><b class="u-ttl">${NP} Пошта: перевір</b><div class="u-tiles">
+      <div><div class="u-sub">📤 Відправив</div><div class="u-inp"><div class="box"><input id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div></div></div>
+      <div><div class="u-sub">📥 Отримав</div><div class="u-inp"><div class="box"><input id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div></div></div>
+    <div class="u-card" id="c-car"><div class="u-head"><div class="u-carlns">${cars.map(c => { const [nm, no] = carParts(carName(c)); return `<div class="u-carln">${carMini(c)}<div><b>${esc(nm)}</b>${no ? `<div class="u-sub">${esc(no)}</div>` : ""}</div></div>`; }).join("")}</div></div>
+      <div class="u-tiles"><button class="u-btn wide ${d.ok === true ? "ok" : "secondary"}" data-a="dayok" data-v="1"><span>✅ В порядку</span></button>
+      <button class="u-btn wide ${d.ok === false ? "danger" : "secondary"}" data-a="dayok" data-v="0"><span>⚠️ Пошкодження</span></button></div>`;
+  if (d.ok === false) {
+    if (cars.length > 1) h += `<div class="u-togs">${cars.map(c => `<button class="u-tog${d.car === c ? " on" : ""}" data-a="daycar" data-c="${esc(c)}">${esc(carName(c))}</button>`).join("")}</div>`;
+    h += `<div class="u-own"><textarea id="desc" rows="3" placeholder="Що сталось? Фото надішлеш у чат">${esc(d.desc)}</textarea></div>`;
+  }
+  return [h + `</div>`, dock];
+}
 function dayNeed(){            // чого ще бракує у звіті за день: [що сказати, яку картку підсвітити] або null
-  const d = S.day, cars = S.run.vehicles || [];
+  const own = S.scr === "own" && S.own, d = S.day, cars = own ? own.cars || [] : S.run.vehicles || [];
   if (d.boxes === "") return ["Впиши, скільки ящиків розвіз", "c-boxes"];
-  if (S.run.day_report === "done") return null;      // звіт дня вже здано — тут лише ящики цього рейсу
+  if (own ? own.mode === "add" : S.run.day_report === "done") return null;      // звіт дня вже здано — тут лише ящики цього рейсу
   if (d.ok === null) return ["Познач: авто в порядку чи є пошкодження", "c-car"];
   if (!d.ok && cars.length > 1 && !d.car) return ["Вибери, яке авто пошкоджено", "c-car"];
   if (!d.ok && d.desc.trim().length < 3) return ["Опиши пошкодження кількома словами", "c-car"];
   return null;
 }
+function dayStop(){            // власник 28.11: «не дає далі» — кнопка жива й каже, чого бракує. true — далі не можна
+  const need = dayNeed();
+  if (!need) return false;
+  toast(need[0]); buzz("error");
+  const c = $(need[1]);
+  if (c) { c.classList.remove("u-shake"); void c.offsetWidth; c.classList.add("u-shake", "need"); c.scrollIntoView({block:"center", behavior:"smooth"});
+    const i = need[1] === "c-boxes" ? $("boxes") : (need[0].startsWith("Опиши") ? $("desc") : null); if (i) i.focus({preventScroll:true}); }
+  return true;
+}
 function updDay(){             // поля не перемальовуємо, щоб клавіатура не стрибала — оновлюємо тільки кнопку
-  const b = document.querySelector('#dock [data-a="hand"]');
+  const b = document.querySelector('#dock [data-a="hand"], #dock [data-a="ownsave"]');
   if (b) { const need = !!dayNeed(); b.classList.toggle("soft", need); b.classList.toggle("primary", !need); }
   document.querySelectorAll(".u-card.need").forEach(c => c.classList.remove("need"));
 }
@@ -1047,7 +1079,7 @@ function vDone(){
     ${d.firms ? `<div class="u-grp">Ще на сьогодні</div>` + firmsHtml(d.firms, true) : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
-const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, pair:vPair, dispute:vDispute, zitems:vZitems, zqty:vZqty, zfree:vZfree, zok:vZok, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
+const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, pair:vPair, own:vOwn, dispute:vDispute, zitems:vZitems, zqty:vZqty, zfree:vZfree, zok:vZok, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
 const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", noload:"card", pair:"menu", dispute:"card", zitems:"card", zqty:"zitems", zfree:"zitems", zok:"zitems", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
 
 const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go off":"primary", "go soft":"soft", "blue wide":"outline"};
@@ -1061,12 +1093,12 @@ function drawDock(dock){       // унизу — «назад» і одна го
   }).join("");
 }
 function render(keep){
-  if (!["done", "menu", "shut", "rating", "pair"].includes(S.scr) && !S.run && !(S.scr === "post" && S.late)) S.scr = "menu";
+  if (!["done", "menu", "shut", "rating", "pair"].includes(S.scr) && !S.run && !(S.scr === "post" && S.late) && !(S.scr === "own" && S.own)) S.scr = "menu";
   if (S.scr === "list" && S.cfg.daily && S.run && !(S.run.vehicles || []).length) S.scr = "veh";   // спершу — яким авто
   const y = keep ? window.scrollY : 0, focus = keep && document.activeElement && document.activeElement.id === "sum";
   const [html, dock] = V[S.scr]();
   // власник 30.11: «мої клацання нікуди ні на що не впливають» — на пробному й навчальному рейсі це видно на кожному екрані
-  const trial = S.scr === "done" ? S.done && S.done.trial : S.run && S.run.trial && !["menu", "shut", "rating", "pair"].includes(S.scr);
+  const trial = S.scr === "done" ? S.done && S.done.trial : S.run && S.run.trial && !["menu", "shut", "rating", "pair", "own"].includes(S.scr);
   $("main").innerHTML = (trial ? `<div class="u-modbar">🧪 Пробно — нікуди не піде: ні складу, ні касиру, ні у звіти</div>` : "") + html;
   drawDock(dock);
   window.scrollTo(0, y);
@@ -1159,14 +1191,7 @@ const A = {
   saveexp: async () => { if (await api("expense", {sum:S.sum, kind:S.exp})) { S.sum = ""; toast("Записано"); go("list"); } },
   expdel: async d => { await api("expense_del", {k:+d.k}); render(true); },
   hand: async () => {
-    const need = S.scr === "day" && S.day ? dayNeed() : null;
-    if (need) {                // власник 28.11: «не дає далі» — кнопка жива й каже, чого бракує
-      toast(need[0]); buzz("error");
-      const c = $(need[1]);
-      if (c) { c.classList.remove("u-shake"); void c.offsetWidth; c.classList.add("u-shake", "need"); c.scrollIntoView({block:"center", behavior:"smooth"});
-        const i = need[1] === "c-boxes" ? $("boxes") : (need[0].startsWith("Опиши") ? $("desc") : null); if (i) i.focus({preventScroll:true}); }
-      return;
-    }
+    if (S.scr === "day" && S.day && dayStop()) return;
     const d = S.day, args = S.cfg.daily && d ? {daily:{boxes:d.boxes, sent:d.sent || "0", received:d.received || "0", ok:d.ok, car:d.car, desc:d.desc}} : {};
     const j = await api("close", args);
     if (j) { S.done = j.done; S.day = null; S.veh = null; buzz("success"); go("done"); } },
@@ -1179,6 +1204,19 @@ const A = {
       return;
     }
     if (await api("post", {sent:S.post.sent || "0", received:S.post.received || "0"})) { S.post = null; S.day = null; toast("Записано"); go("list"); } else render(true); },
+  own: async d => {            // власник 02.12: касу здав напарник — другий здає свій звіт за день
+    let x = ((S.menu && S.menu.owed) || []).find(o => String(o.run) === d.run);
+    if (!x) { const j = await api("menu"); x = j && (j.menu.owed || []).find(o => String(o.run) === d.run); }
+    if (!x) { toast("Звіт уже здано"); return render(); }
+    S.own = x; S.day = null; go("own");
+  },
+  unown: async () => { S.own = null; S.day = null; if (!S.menu) await api("menu"); go("menu"); },
+  ownsave: async () => {
+    if (dayStop()) return;
+    const d = S.day;
+    if (await api("own_report", {run:S.own.run, daily:{boxes:d.boxes, sent:d.sent || "0", received:d.received || "0", ok:d.ok, car:d.car, desc:d.desc}})) {
+      S.own = null; S.day = null; buzz("success"); toast("Звіт здано"); go("menu"); } else render(true);
+  },
   latepost: async d => {       // власник 28.11: з маршруту вертаються о 14–15, здають касу, а потім ще їдуть на пошту
     let x = ((S.menu && S.menu.late) || []).find(l => String(l.run) === d.run);
     if (!x) { const j = await api("menu"); x = j && (j.menu.late || []).find(l => String(l.run) === d.run); }
@@ -1258,7 +1296,7 @@ document.addEventListener("input", ev => { if (ev.target.id === "sum") { S.sum =
       document.documentElement.dataset.theme = tg.colorScheme === "dark" ? "dark" : "light";
       const bg = getComputedStyle(document.documentElement).getPropertyValue("--u-bg").trim();
       tg.setHeaderColor && tg.setHeaderColor(bg); tg.setBackgroundColor && tg.setBackgroundColor(bg);
-      tg.BackButton.onClick(() => { if (S.scr === "post" && S.late) A.unlate(); else if (S.scr === "veh" && S.vehBack) go(S.vehBack); else if (BACK[S.scr]) go(BACK[S.scr]); else if (S.scr === "menu" && S.run) go("list"); });
+      tg.BackButton.onClick(() => { if (S.scr === "post" && S.late) A.unlate(); else if (S.scr === "own") A.unown(); else if (S.scr === "veh" && S.vehBack) go(S.vehBack); else if (BACK[S.scr]) go(BACK[S.scr]); else if (S.scr === "menu" && S.run) go("list"); });
     }
   } catch(e){}
   let j = await api("state");
