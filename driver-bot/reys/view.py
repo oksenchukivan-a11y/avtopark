@@ -2,7 +2,7 @@
 import os
 
 from . import engine as e
-from . import store, tail
+from . import store, tail, zabir
 from .tags import LABELS, driver_comment
 
 SKIP_WHY = {"SV": "самовивіз", "NP": "Нова пошта", "DATE": "доставка в інший день", "HOLD": "склад сьогодні не відвантажує",
@@ -71,6 +71,7 @@ def stop_view(st, i, people, day=None):
         "i": i, "where": st["where"], "name": st["name"], "addr": st["addr"], "manager": mgr,
         "mgrs": mgrs, "debt_mgrs": e.debt_managers(st), "phones": st.get("phones") or [],
         "comments": comments, "flags": [LABELS[t] for t in flags], "free": free,
+        "zabir": zabir.view(st), "zabir_ask": driver_comment(zabir.asks(st)), "credit": e.credit(st),      # забране з минулих накладних
         "due": e.due(st), "today": e.today_due(st), "debt": e.debt_due(st),
         "ride": [{"ref": x["ref"], "no": x["no"], "sum": x["sum"], "orig": e.orig_sum(st, x), "bo": "BO" in x["tags"],
                   "mgr": e.clean(x.get("manager", "")), "who": mgr_view(x.get("manager", ""), people)["short"] if many else "", "tail": tail.label(x),

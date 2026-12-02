@@ -28,6 +28,11 @@ def key() -> str:
     return os.environ.get("SKLAD_INTERNAL_KEY", "")
 
 
+def same(a: str, b: str) -> bool:
+    """Чи збігається ключ складу (порівняння без витоку часу). Для внутрішніх адрес модуля."""
+    return _same(a, b)
+
+
 def _same(a: str, b: str) -> bool:
     return bool(a) and bool(b) and hmac.compare_digest(a.encode(), b.encode())
 

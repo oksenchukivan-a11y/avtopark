@@ -20,13 +20,17 @@ def _row(st, ride, debts):
     """(розділ, html, забрано, належало) для однієї точки з погляду менеджера."""
     s = st["status"] or {}
     refs = {i["ref"] for i in ride} | {d["ref"] for d in debts}
-    owe = round(sum(i["sum"] for i in ride if "BO" not in i["tags"]) + sum(d["sum"] for d in debts), 2)
+    cut = {p["ref"]: p["credit"] for p in e.payable(st)}       # забране з минулих накладних гасить частину належного
+    back = round(sum(cut.get(r, 0) for r in refs), 2)
+    owe = round(sum(i["sum"] for i in ride if "BO" not in i["tags"]) + sum(d["sum"] for d in debts) - back, 2)
     got = round(sum(a["paid"] for a in s.get("alloc", []) if a["ref"] in refs), 2)
     name = f"<b>{h(st['name'])}</b>"
     probs = [p for p in st.get("probs", []) if p["inv"] in {i["no"] for i in ride} or p["inv"] == "—"]
     extra = "".join(f"\n{e.PROBLEM_ICONS.get(p['kind'], '⚠️')} {h(e.PROBLEMS.get(p['kind'], p['kind']))}: {h(p['item'])}"
                     + (f" × {p['qty']}" if p.get("qty") else "") + (f" (−{e.money(p['cut'])})" if p["cut"] else "")
                     for p in probs)
+    if back:
+        extra += f"\n↩️ забрано товар з минулих накладних: −{e.money(back)}"
     kind = s.get("kind")
     if kind == "given" or (owe < 0.01 and ride):
         return "free", f"{name}\nвіддав товар, без оплати{extra}", got, owe

@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from . import build, daily, engine, fold, kasa, onec, rating, returns, sklad, store, tail, ui, view
+from . import build, daily, engine, fold, kasa, onec, rating, returns, sklad, store, tail, ui, view, zabir
 from . import handlers as hd
 
 log = logging.getLogger("reys.web")
@@ -506,6 +506,57 @@ async def a_dispute_undo(uid, a):
     return {"n": len(back)}
 
 
+async def a_zabir_items(uid, a):
+    """Позиції останніх накладних клієнта — водій забирає товар, якого сьогодні не везли (картка №176)."""
+    run_id, run = _run(uid)
+    st = _stop(run, a)
+    its = await zabir.items_of(st)
+    return {"items": [dict(id=x["id"], no=x["no"], date=x["date"], name=x["name"], qty=x["qty"], price=x["price"],
+                           mgr=engine.clean(x.get("mgr", ""))) for x in its], "ask": zabir.asks(st)}
+
+
+async def a_zabir_take(uid, a):
+    """Забране зменшує «до сплати», тому записуємо його до відмітки точки: гроші вже мають бути пораховані з ним."""
+    run_id, run = _run(uid)
+    if not _stop(run, a)["status"] is None:
+        raise Bad("Точку вже відмічено. Натисни «Виправити», познач забране — і відміть оплату знову.")
+    st = _stop(run, a, free=True)
+    try:
+        t = await zabir.take(uid, run_id, run, st, a, trial=bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids()))
+    except zabir.Bad as e:
+        raise Bad(str(e)) from None
+    store.save(run_id, run)
+    return {"n": len(t["items"]), "sum": engine.credit(st)}
+
+
+async def a_zabir_undo(uid, a):
+    run_id, run = _run(uid)
+    if not _stop(run, a)["status"] is None:
+        raise Bad("Точку вже відмічено. Спершу «Виправити».")
+    st = _stop(run, a, free=True)
+    try:
+        zabir.undo(uid, run_id, run, st, str(a.get("id") or ""), trial=bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids()))
+    except zabir.Bad as e:
+        raise Bad(str(e)) from None
+    store.save(run_id, run)
+    return {}
+
+
+async def zabir_photo(request: web.Request):
+    """Фото забраного товару — лише складу на цьому ж сервері (ключ, без зовнішнього проксі)."""
+    if not sklad.key() or any(h in request.headers for h in ("X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Forwarded", "Via")):
+        raise web.HTTPNotFound()
+    if not sklad.same(request.headers.get("X-Sklad-Key", ""), sklad.key()):
+        raise web.HTTPForbidden()
+    pid = request.match_info["pid"]
+    if not re.fullmatch(r"[0-9A-Za-z_-]{1,80}", pid):
+        raise web.HTTPNotFound()
+    path = os.path.join(zabir.photo_dir(), pid + ".jpg")
+    if not os.path.isfile(path):
+        raise web.HTTPNotFound()
+    return web.FileResponse(path, headers={"Content-Type": "image/jpeg", "Cache-Control": "no-store"})
+
+
 async def a_fix(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a)
@@ -904,7 +955,8 @@ async def after_close(uid, run, who):
 ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "assign": a_assign, "open": a_open,
            "all": _quick(engine.pay_all, "all"), "today": _quick(engine.pay_today, "tod"),
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
-           "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
+           "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,
+           "zabir_items": a_zabir_items, "zabir_take": a_zabir_take, "zabir_undo": a_zabir_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
            "post": a_post, "post_late": a_post_late, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
 
@@ -919,10 +971,13 @@ def _json(data, status=200):
 async def api(request: web.Request):
     try:
         raw = await request.read()                         # загальна межа сервера тепер більша (голос), тож тут — своя
-        if len(raw) > API_MAX:
+        big = request.headers.get("X-Act") == "zabir_take"  # лише «забрав із фото» буває великим; дію називає заголовок
+        if len(raw) > (ZABIR_MAX if big else API_MAX):
             return _json({"ok": False, "msg": "Запит завеликий"}, 413)
         body = json.loads(raw)
         act, args = body.get("act"), body.get("args") or {}
+        if len(raw) > API_MAX and act != "zabir_take":       # заголовок назвав одну дію, а в тілі — інша
+            return _json({"ok": False, "msg": "Запит завеликий"}, 413)
         init = body.get("init") or ""
     except (ValueError, AttributeError):
         return _json({"ok": False, "msg": "Запит не розібрано"}, 400)
@@ -1012,6 +1067,7 @@ async def picture(request: web.Request):
 
 
 API_MAX = 64 * 1024                 # звичайні запити застосунку — малі
+ZABIR_MAX = 1_800_000               # «забрав з минулих накладних» несе стиснене фото
 
 
 def make_app() -> web.Application:
@@ -1019,6 +1075,7 @@ def make_app() -> web.Application:
     app.router.add_post("/voice", voice)
     app.router.add_get("/internal/route_proposal", sklad.http_proposal)
     app.router.add_post("/internal/route_refresh", sklad.http_refresh)
+    app.router.add_get("/internal/zabir_photo/{pid}", zabir_photo)
     app.router.add_get("/", page)
     app.router.add_post("/api", api)
     app.router.add_get("/t/{n}", dial)

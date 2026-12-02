@@ -705,6 +705,94 @@ def test_old_unpaid_invoice_goes_to_its_manager_not_to_the_warehouse():
     asyncio.run(go())
 
 
+def test_goods_taken_back_from_past_invoices_reduce_what_is_due():
+    """Картка №176 (власник 02.12): водій забирає в клієнта товар з минулих накладних — за номенклатурою, з фото,
+    з позначкою «погоджено чи ні». Сума забраного зменшує «до сплати», щоб каса сходилась: 2 330 − 135 = 2 195."""
+    import base64
+    import glob
+    import json
+    from reys import kasa, returns, zabir
+    jpg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"0" * 3000).decode()
+    async def go():
+        async with Drivers() as app:
+            wh = []
+            returns.ON_RETURN = wh.append
+            zabir._CACHE.clear()
+            os.environ["REYS_ZABIR_DIR"] = os.path.join(os.path.dirname(store.DB_PATH), "zabir-test")
+            try:
+                for f in glob.glob(os.path.join(kasa.folder(), "*.json")):
+                    os.remove(f)
+                run = (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]
+                st = next(s for s in run["stops"] if s["where"] == "route" and s["due"] > 500 and not s["debt"])
+                due, i = st["due"], st["i"]
+                j = (await app.call("zabir_items", who=333, i=i))[1]
+                its = {x["name"]: x for x in j["items"]}
+                lak = its["Gemely MAX Color № 031"]
+                assert lak["price"] == 135.0 and lak["qty"] == 2 and j["ask"] == ""
+                bad = lambda **kw: app.call("zabir_take", who=333, i=i, **dict(dict(rows=[{"id": lak["id"], "qty": 1}], agreed="mgr", photo=jpg), **kw))  # noqa: E731
+                assert not (await bad(photo=""))[1]["ok"] and not (await bad(photo="data:image/jpeg;base64,AAAA"))[1]["ok"]   # фото обов'язкове
+                assert not (await bad(agreed=None))[1]["ok"]                                    # погоджено чи ні — обов'язково
+                assert not (await bad(rows=[{"id": lak["id"], "qty": 3}]))[1]["ok"]             # більше, ніж було в накладній
+                assert not (await bad(rows=[{"id": "чужа:1", "qty": 1}]))[1]["ok"]
+                assert not (await bad(rows=[{"id": lak["id"], "qty": 1}] * 2))[1]["ok"]
+                assert not (await bad(rows=[]))[1]["ok"]
+                assert (await app.call("state", who=333))[1]["run"]["stops"][i]["due"] == due   # відмови нічого не змінили
+                j = (await bad())[1]
+                assert j["ok"] and j["n"] == 1 and j["sum"] == 135.0
+                now = j["run"]["stops"][i]
+                assert now["due"] == round(due - 135, 2) and now["credit"] == 135.0             # 2 330 − 135 = 2 195
+                assert now["zabir"][0]["agreed"] == "mgr" and now["zabir"][0]["sum"] == 135.0
+                await asyncio.sleep(0)
+                e = wh[-1]
+                assert (e["kind"], e["agreed"], e["sum"], e["test"]) == ("old", "mgr", 135.0, 0) and e["items"][0]["qty"] == 1
+                assert os.path.isfile(os.path.join(zabir.photo_dir(), e["photo"] + ".jpg"))
+                # «нема в списку» суми не зменшує; «не погоджено» видно окремо
+                j = (await bad(rows=[], free="  лак   червоний 15 мл ", free_qty=2, agreed="no"))[1]
+                assert j["ok"] and j["run"]["stops"][i]["due"] == round(due - 135, 2)
+                assert [t["agreed"] for t in j["run"]["stops"][i]["zabir"]] == ["mgr", "no"]
+                await asyncio.sleep(0)
+                assert wh[-1]["agreed"] == "no" and "НЕ ПОГОДЖЕНО" in wh[-1]["agreed_t"]
+                # скасування повертає суму
+                tid = j["run"]["stops"][i]["zabir"][0]["id"]
+                j = (await app.call("zabir_undo", who=333, i=i, id=tid))[1]
+                assert j["ok"] and j["run"]["stops"][i]["due"] == due
+                await asyncio.sleep(0)
+                assert wh[-1]["kind"] == "cancel" and wh[-1]["id"] == tid
+                j = (await bad())[1]                                                           # забрав знову
+                # «забрав усе» = сума вже без забраного, точка закрита повністю
+                j = (await app.call("all", who=333, i=i))[1]
+                s = j["run"]["stops"][i]["status"]
+                assert s["kind"] == "paid" and s["cash"] == round(due - 135, 2)
+                assert not (await bad())[1]["ok"] and not (await app.call("zabir_undo", who=333, i=i, id="x"))[1]["ok"]   # після відмітки — лише через «Виправити»
+                await mark_all(app, 333)
+                t = (await app.call("state", who=333))[1]["run"]["totals"]
+                assert (await app.call("close", who=333))[1]["ok"]
+                d = json.load(open(glob.glob(os.path.join(kasa.folder(), "*.json"))[0], encoding="utf-8"))
+                p = next(x for x in d["payments"] if x["client"] == st["name"])
+                assert p["cash"] == round(due - 135, 2) and p["kind"] == "paid"
+                assert round(sum(a["paid"] for a in p["alloc"]), 2) == p["cash"] and round(sum(a["credit"] for a in p["alloc"]), 2) == 135.0
+                assert all(a["closed"] and round(a["paid"] + a["credit"], 2) == a["full"] for a in p["alloc"])
+                assert [(g["client"], g["sum"], g["agreed"]) for g in d["goods_back"]] == [(st["name"], 0, "no"), (st["name"], 135.0, "mgr")]
+                assert d["total_cash"] == t["cash"]
+                # фото — лише складу, з ключем і зсередини
+                os.environ["SKLAD_INTERNAL_KEY"] = "ключ"
+                url = "/internal/zabir_photo/" + e["photo"]
+                assert (await app.client.get(url)).status == 403
+                assert (await app.client.get(url, headers={"X-Sklad-Key": "ключ", "Via": "1.1 x"})).status == 404
+                assert (await app.client.get("/internal/zabir_photo/..%2F..%2Fetc", headers={"X-Sklad-Key": "ключ"})).status == 404
+                r = await app.client.get(url, headers={"X-Sklad-Key": "ключ"})
+                assert r.status == 200 and (await r.read())[:3] == b"\xff\xd8\xff"
+                # великий запит дозволено лише для «забрав із фото»
+                big = json.dumps({"init": init_data(333), "act": "state", "args": {"x": "0" * 100_000}})
+                assert (await app.client.post("/api", data=big, headers={"Content-Type": "application/json"})).status == 413
+                assert (await app.client.post("/api", data=big, headers={"Content-Type": "application/json", "X-Act": "zabir_take"})).status == 413
+            finally:
+                returns.ON_RETURN = None
+                os.environ.pop("REYS_ZABIR_DIR", None)
+                os.environ.pop("SKLAD_INTERNAL_KEY", None)
+    asyncio.run(go())
+
+
 def test_cash_file_for_accounting_after_real_handover():
     """Власник 30.11: гроші рейсу йдуть у 1С непроведеними касовими ордерами, по одному на клієнта. «Рейс» після
     справжньої здачі каси кладе файл: хто скільки дав і — головне — яку накладну цими грошима закрито."""

@@ -39,11 +39,14 @@ def build(run_id, run, team):
         if not s:
             continue
         if s.get("cash", 0) > 0.005:
+            # забране з минулих накладних (№176) зменшує належне: full — сума накладної, credit — скільки погашено товаром,
+            # of — скільки лишалось грошима. Рядки, погашені товаром повністю, теж тут — із paid 0.
             alloc = [{"no": a["no"], "ref": a.get("ref", ""), "paid": a["paid"], "of": a["of"], "old": bool(a.get("old")),
+                      "full": a.get("full", a["of"]), "credit": a.get("credit", 0.0),
                       "closed": a["paid"] >= a["of"] - 0.005,
                       # борг із путівки, який не встигли розкласти по накладних з 1С, — бухгалтер розносить сам
                       **({"unsplit": True} if not a.get("ref") else {})}
-                     for a in s.get("alloc") or [] if a.get("paid", 0) > 0.005]
+                     for a in s.get("alloc") or [] if a.get("paid", 0) > 0.005 or a.get("credit", 0) > 0.005]
             pays.append({"client_ref": st.get("key", ""), "client": st["name"], "cash": round(s["cash"], 2), "kind": s["kind"],
                          "due": round(s.get("due", 0.0), 2), "alloc": alloc,
                          "inv": [{"no": i["no"], "ref": i["ref"], "sum": i["sum"]} for i in engine.riding(st)],
@@ -57,6 +60,12 @@ def build(run_id, run, team):
             "closed_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "crew": [names.get(t_id) or str(t_id) for t_id in team], "crew_ids": list(team),
             "payments": pays, "to_account": acct, "total_cash": round(sum(p["cash"] for p in pays), 2),
+            # товар, забраний у клієнтів з минулих накладних: на ці суми менше готівки; у 1С це повернення, не каса
+            "goods_back": [{"client": st["name"], "client_ref": st.get("key", ""), "id": t["id"], "agreed": t["agreed"],
+                            "sum": round(sum(p.get("sum") or 0 for p in t["items"]), 2), "photo": t.get("photo", ""),
+                            "items": [{"name": p["name"], "qty": p["qty"], "sum": p["sum"], "inv_no": p.get("inv_no", ""),
+                                       "inv_ref": p.get("inv_ref") or "", "nk": p.get("nk", "")} for p in t["items"]]}
+                           for st in run["stops"] for t in st.get("zabir") or []],
             # старі накладні, за які клієнт не платить і розбирається менеджер: каси по них немає
             "old_unpaid": [{k: r[k] for k in ("stop", "client_ref", "no", "ref", "sum", "date", "manager", "note")}
                            for r in engine.old_rows(run) if r["state"] == "dispute"],

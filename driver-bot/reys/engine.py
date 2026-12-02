@@ -104,12 +104,17 @@ def debts(st):
     return []
 
 
+def credit(st) -> float:
+    """Товар, який водій забрав у клієнта з минулих накладних (картка №176): на цю суму клієнт сьогодні платить менше."""
+    return round(sum(p.get("sum") or 0 for t in st.get("zabir") or [] for p in t.get("items") or []), 2)
+
+
 def today_due(st) -> float:
-    return round(sum(i["sum"] for i in riding(st) if "BO" not in i["tags"]), 2)
+    return round(sum(p["sum"] for p in payable(st) if not p["old"]), 2)
 
 
 def debt_due(st) -> float:
-    return round(sum(d["sum"] for d in debts(st)), 2)
+    return round(sum(p["sum"] for p in payable(st) if p["old"]), 2)
 
 
 def due(st) -> float:
@@ -122,6 +127,11 @@ def payable(st):
            for d in sorted(debts(st), key=lambda d: d.get("date", ""))]
     new = [{"ref": i["ref"], "no": i["no"], "sum": i["sum"], "old": False, "date": i["date"]}
            for i in riding(st) if "BO" not in i["tags"]]
+    rest = credit(st)                      # забране гасить спершу сьогоднішні накладні, решта — борг від найдавнішого
+    for p in new + old:
+        cut = round(min(rest, p["sum"]), 2)
+        p["full"], p["credit"], p["sum"] = p["sum"], cut, round(p["sum"] - cut, 2)
+        rest = round(rest - cut, 2)
     return old + new
 
 
@@ -144,7 +154,7 @@ def pay(st, tg_id, picked, note="забрав"):
     """picked — список (ref, скільки). Усе інше лишається боргом."""
     want = dict(picked)
     alloc = [{"ref": p["ref"], "no": p["no"], "paid": round(want.get(p["ref"], 0.0), 2), "of": p["sum"],
-              "old": p["old"]} for p in payable(st)]
+              "old": p["old"], "full": p["full"], "credit": p["credit"]} for p in payable(st)]
     cash = round(sum(a["paid"] for a in alloc), 2)
     kind = "paid" if abs(cash - due(st)) < 0.005 else "part"
     _stamp(st, tg_id, kind=kind, cash=cash, alloc=alloc, text=note if kind == "part" else "забрав усе")

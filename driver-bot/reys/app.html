@@ -421,7 +421,7 @@ async function api(act, args){
   if (busy) return null;
   busy = true; document.body.classList.add("u-wait");
   try {
-    const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({init:INIT, act, args:Object.assign({f:S.f}, args || {})})});
+    const r = await fetch("api", {method:"POST", headers:{"Content-Type":"application/json", "X-Act":act}, body:JSON.stringify({init:INIT, act, args:Object.assign({f:S.f}, args || {})})});
     const j = await r.json();
     if (j.firm) S.f = j.firm;
     if (j.cfg) { S.cfg = j.cfg; micShow(j.cfg.admin && $("note").hidden); }
@@ -435,9 +435,9 @@ async function api(act, args){
 }
 const stop = () => S.run && S.run.stops[S.i];
 const SCREENS = {menu:"меню путівок", list:"список точок", card:"картка точки", pick:"вибір накладних", reasons:"не забрав — чому", block:"боржник",
-  noload:"товару нема в машині", dispute:"стара накладна, не платить", problem:"проблема з товаром", items:"список товару", qty:"кількість", expense:"витрата", close:"здача каси", done:"касу здано", veh:"вибір авто",
+  noload:"товару нема в машині", dispute:"стара накладна, не платить", zitems:"забрати з минулих накладних", zqty:"скільки забрав", zfree:"нема в списку", zok:"забираю: підтвердження", problem:"проблема з товаром", items:"список товару", qty:"кількість", expense:"витрата", close:"здача каси", done:"касу здано", veh:"вибір авто",
   day:"звіт за день", post:"пошта", shut:"бот зачинено", rating:"рейтинг"};
-function whereNow(){ const st = ["card", "pick", "reasons", "block", "problem", "items", "qty"].includes(S.scr) ? stop() : null;
+function whereNow(){ const st = ["card", "pick", "reasons", "block", "problem", "items", "qty", "zitems", "zqty", "zfree", "zok"].includes(S.scr) ? stop() : null;
   return (SCREENS[S.scr] || S.scr) + (st ? " · " + st.name : "") + (S.run ? " · " + S.run.title : ""); }
 
 /* ---------- мальовані значки ---------- */
@@ -713,7 +713,7 @@ function vCard(){
   if (ss && ss.cash > 0) h += `<div class="u-big u-grn">${money(ss.cash)}</div><div class="u-mut">✅ забрав${ss.cash < st.due - 0.005 ? " з " + money(st.due) : ""}</div>`;
   else if (ss && st.due > 0 && ss.kind !== "given") h += `<div class="u-big u-red">${money(st.due)}</div><div class="u-mut">🚫 не забрав · ${esc(ss.text)}</div>`;
   else if (st.free && st.due <= 0 || ss) h += `<div class="u-big u-org">Без оплати</div><div class="u-mut">${st.free ? "так написав менеджер" : esc(ss.text)}</div>`;
-  else h += `<div class="u-big">${money(st.due)}</div><div class="u-mut">💰 до збору</div>`;
+  else h += `<div class="u-big">${money(st.due)}</div><div class="u-mut">💰 до збору${st.credit ? ` · мінус забране ${money(st.credit)}` : ""}</div>`;
   h += `<div class="u-card"><b class="u-ttl">📍 ${esc(st.name.toUpperCase())}</b>${st.addr ? `<div>${esc(st.addr)}</div>` : ""}
     ${st.comments.map(c => `<div>💬 «${esc(c)}»</div>`).join("")}
     ${st.flags.length ? `<div class="u-red"><b>❗ ${esc(st.flags.join(", "))}</b></div>` : ""}
@@ -722,7 +722,8 @@ function vCard(){
   if (st.ride.length) h += `<div class="u-card"><b class="u-ttl">📦 Сьогодні${st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}</b>
     ${st.ride.map(x => `<div class="u-kv"><span>№ ${esc(x.no)}${x.who ? ` · <span class="u-mut">${esc(x.who)}</span>` : ""}${x.bo && !st.free ? ` <span class="u-chip soft org">без оплати</span>` : ""}${x.tail ? ` <span class="u-chip soft blu">${esc(x.tail)}</span>` : ""}${x.old ? `<br><span class="u-chip soft org">🕰 стара · від ${esc(x.date)} · лише оплата</span>` : ""}</span><b>${money(x.orig ?? x.sum)}</b></div>`).join("")}
     ${st.probs.map(p => `<div class="u-kv"><span>${esc(p.text)}</span><b class="u-red">${p.cut ? "−" + money(p.cut) : ""}</b></div>`).join("")}
-    ${st.after != null ? `<div class="u-kv total"><b>💰 Після повернення</b><b>${money(st.after)}</b></div>` : ""}</div>`;
+    ${st.after != null ? `<div class="u-kv total"><b>💰 Після повернення</b><b>${money(st.after)}</b></div>` : ""}
+    ${st.credit ? `<div class="u-kv"><span>↩️ Забрано з минулих накладних</span><b class="u-grn">−${money(st.credit)}</b></div><div class="u-kv total"><b>💰 До сплати</b><b>${money(st.due)}</b></div>` : ""}</div>`;
   if (st.wait.length) h += `<div class="u-card gry"><b class="u-ttl">⏸ Не їде сьогодні</b>${st.wait.some(w => w.noload) && !st.status ? `<button class="u-btn secondary wide" data-a="nlundo" data-i="${st.i}">↩️ Товар знайшовся — везу</button>` : ""}${st.wait.some(w => w.dispute) && !st.status ? `<button class="u-btn secondary wide" data-a="dundo" data-i="${st.i}">↩️ Все ж платить — повернути</button>` : ""}${st.wait.map(w => `<div class="u-kv"><span>№ ${esc(w.no)} · ${esc(w.why)} ${esc(w.when)}</span><b>${money(w.sum)}</b></div>`).join("")}</div>`;
   if (st.debts.length) h += `<div class="u-card red"><div class="u-kv"><b>🔴 Борг</b><b>${money(st.debt)}</b></div>
     ${st.debts.map(d => `<div class="u-kv"><span>${esc(d.name)}${d.who ? ` · <span class="u-mut">${esc(d.who)}</span>` : ""}</span><b>${money(d.sum)}</b></div>`).join("")}</div>`;
@@ -748,7 +749,79 @@ function vCard(){
     if (st.due > 0) dock.push(["go", `💵 Забрав усе<br>${money(st.due)}`, "all"]);
     else if (st.free) dock.push(["go", "✅ Віддав товар", "given"]);
   }
+  h += zCardHtml(st);
   return [h, dock];
+}
+// картка №176 (власник 02.12): забрати товар з минулих накладних — за номенклатурою, з фото, погоджено чи ні
+function zCardHtml(st){
+  let h = "";
+  (st.zabir || []).forEach(t => h += `<div class="u-card ${t.agreed === "no" ? "red" : "grn"}"><div class="u-kv"><b>↩️ Забрав з минулих${t.sum ? " · −" + money(t.sum) : ""}</b>${st.status ? "" : `<button class="u-btn secondary sq" data-a="zundo" data-id="${esc(t.id)}">✖</button>`}</div>
+    <div class="u-sub">${t.agreed === "no" ? "⚠️ " : "✓ "}${esc(t.agreed_t)}</div>${t.names.map(x => `<div>${esc(x)}</div>`).join("")}</div>`);
+  if (st.status) return h;                                   // точку відмічено — забране вже пораховано в оплаті
+  if (st.zabir_ask) h += `<div class="u-card org"><b class="u-ttl">↩️ Менеджер просить забрати</b><div>💬 «${esc(st.zabir_ask)}»</div>
+    <button class="u-btn primary wide" data-a="zopen">↩️ Забрати товар</button></div>`;
+  else h += `<button class="u-btn left" data-a="zopen"><span>↩️ Забрати товар з минулих накладних<br><span class="u-sub" style="font-weight:500">клієнт віддає те, що брав раніше</span></span></button>`;
+  return h;
+}
+function zFound(){
+  const q = (S.zq || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return (S.zi || []).map((x, n) => Object.assign({n}, x)).filter(x => !q.length || q.every(w => (x.name + " " + x.no).toLowerCase().includes(w)));
+}
+function zListHtml(){
+  const its = zFound(), sel = S.zsel;
+  let h = "", last = null;
+  its.forEach(x => { const on = sel[x.n] !== undefined;
+    if (x.no !== last) { last = x.no; h += `<div class="u-sub">№ ${esc(x.no)} · ${esc(x.date.split("-").reverse().slice(0, 2).join("."))}${x.mgr ? " · " + esc(x.mgr) : ""}</div>`; }
+    h += `<div class="u-pair"><button class="u-chk${on ? " on" : ""}" data-a="zitem" data-n="${x.n}"><span class="bx">${on ? "✓" : ""}</span><span class="t">${esc(x.name)}<div class="u-sub">${on ? `забрав ${sel[x.n]} з ${x.qty} шт` : `було ${x.qty} шт`} · ${money(x.price)}</div></span></button>${x.qty > 1 ? `<button class="u-btn secondary sq" data-a="zqty" data-n="${x.n}">✏️</button>` : `<span class="u-btn sq" style="visibility:hidden"></span>`}</div>`; });
+  if (!its.length) h += `<div class="u-card"><div>${(S.zi || []).length ? "Нічого не знайшлось. Спробуй інше слово або «Нема в списку»." : "За 90 днів накладних цього клієнта не знайдено."}</div></div>`;
+  return h;
+}
+function zDock(){
+  const n = Object.keys(S.zsel).length + (S.zfree ? 1 : 0);
+  return [["back", "← Назад", "card"], [n ? "go" : "go off", `Далі · ${n} поз`, "znext"]];
+}
+function vZitems(){
+  const st = stop();
+  return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="u-h2">↩️ Що забрав?</div><div class="u-mut">Товар з накладних цього клієнта за 90 днів. Знайди за назвою або номером.</div>
+    <div class="u-inp"><div class="box"><input id="zq" autocomplete="off" placeholder="🔍 лак 031, шампунь…" value="${esc(S.zq || "")}" style="text-align:left;font-size:20px"></div></div>
+    <div id="zl" class="u-pay">${zListHtml()}</div>
+    ${S.zfree ? `<div class="u-card org"><div class="u-kv"><span>❓ ${esc(S.zfree)} × ${S.zfq}</span><button class="u-btn secondary sq" data-a="zfreedel">✖</button></div><div class="u-sub">нема в накладних — склад упізнає за фото</div></div>`
+      : `<button class="u-btn secondary wide" data-a="zfree">❓ Нема в списку — напишу назву</button>`}`, zDock()];
+}
+function vZqty(){
+  const x = S.zi[S.zn];
+  return [`<div class="u-h2">↩️ Скільки забрав?</div><div class="u-card"><b>${esc(x.name)}</b><div class="u-mut">№ ${esc(x.no)} · було ${x.qty} шт · ${money(x.price)}</div></div>
+    <div class="u-card"><div class="u-step"><button data-a="zq1" data-d="-1">−</button><b>${S.qty}</b><button data-a="zq1" data-d="1">+</button></div></div>`,
+    [["back", "← До списку", "zitems"], ["go", "Готово", "zqok"]]];
+}
+function vZfree(){
+  return [`<div class="u-h2">❓ Чого нема в списку</div><div class="u-mut">Напиши, що це (назва, колір, обʼєм). Склад упізнає за фото.</div>
+    <div class="u-inp"><div class="box"><input id="zfn" autocomplete="off" placeholder="напр. лак червоний 15 мл" value="${esc(S.zfree || "")}" style="text-align:left;font-size:20px"></div></div>
+    <div class="u-mut">Скільки штук?</div>
+    <div class="u-card"><div class="u-step"><button data-a="zfq" data-d="-1">−</button><b>${S.zfq || 1}</b><button data-a="zfq" data-d="1">+</button></div></div>`,
+    [["back", "← До списку", "zitems"], ["go", "Додати", "zfreeok"]]];
+}
+function vZok(){
+  const st = stop(), ask = st.zabir_ask, its = Object.keys(S.zsel).map(n => [S.zi[n], S.zsel[n]]);
+  const sum = its.reduce((a, [x, q]) => a + x.price * q, 0), ready = S.zph && (ask || S.zag);
+  return [`<b>📍 ${esc(st.name.toUpperCase())}</b><div class="u-h2">↩️ Забираю</div>
+    <div class="u-card">${its.map(([x, q]) => `<div class="u-kv"><span>${esc(x.name)} <span class="u-mut">№ ${esc(x.no)}</span></span><b>${q} шт</b></div>`).join("")}${S.zfree ? `<div class="u-kv"><span>❓ ${esc(S.zfree)}</span><b>${S.zfq} шт</b></div>` : ""}
+      ${sum ? `<div class="u-kv total"><b>До сплати менше</b><b class="u-grn">−${money(sum)}</b></div>` : ""}</div>
+    ${ask ? `<div class="u-card grn"><b>✓ Погоджено</b><div class="u-sub">коментар менеджера: «${esc(ask)}»</div></div>` : `<div class="u-mut">Менеджер погодив?</div><div class="u-pay">
+      <button class="u-chk${S.zag === "mgr" ? " on" : ""}" data-a="zag" data-k="mgr"><span class="bx">${S.zag === "mgr" ? "✓" : ""}</span><span class="t">📞 Так, менеджер погодив</span></button>
+      <button class="u-chk${S.zag === "no" ? " on" : ""}" data-a="zag" data-k="no"><span class="bx">${S.zag === "no" ? "✓" : ""}</span><span class="t">⚠️ Ні — клієнт віддав сам<div class="u-sub">склад і власник побачать окремо</div></span></button></div>`}
+    <div class="u-mut">Фото товару — обовʼязково</div>
+    <label class="u-btn ${S.zph ? "secondary" : "primary"} wide" style="display:flex;justify-content:center">${S.zph ? "📷 Перезняти фото" : "📷 Сфотографувати товар"}<input id="zph" type="file" accept="image/*" capture="environment" hidden></label>
+    ${S.zph ? `<img src="${S.zph}" alt="" style="width:100%;border-radius:14px;margin-top:8px">` : ""}`,
+    [["back", "← До списку", "zitems"], [ready ? "go" : "go off", "↩️ Забрав", "zsave"]]];
+}
+function zPhoto(file){            // стискаємо на телефоні: до 1280 px, JPEG — щоб летіло й у селі
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); S.zph = c.toDataURL("image/jpeg", 0.72); render(true); };
+  img.onerror = () => toast("Фото не відкрилось. Спробуй ще раз.");
+  img.src = url;
 }
 function vDispute(){           // стара накладна: клієнт не платить — одразу менеджерові, у борги рейсу з позначкою «стара»
   const st = stop(), sel = S.dl || [], old = st.ride.filter(x => x.old);
@@ -964,8 +1037,8 @@ function vDone(){
     ${d.firms ? `<div class="u-grp">Ще на сьогодні</div>` + firmsHtml(d.firms, true) : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
-const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, dispute:vDispute, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
-const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", noload:"card", dispute:"card", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
+const V = {shut:vShut, menu:vMenu, list:vList, card:vCard, pick:vPick, reasons:vReasons, block:vBlock, noload:vNoload, dispute:vDispute, zitems:vZitems, zqty:vZqty, zfree:vZfree, zok:vZok, problem:vProblem, items:vItems, qty:vQty, expense:vExpense, close:vClose, done:vDone, veh:vVeh, day:vDay, post:vPost, rating:vRating};
+const BACK = {card:"list", pick:"card", reasons:"card", block:"reasons", noload:"card", dispute:"card", zitems:"card", zqty:"zitems", zfree:"zitems", zok:"zitems", problem:"card", items:"problem", qty:"items", expense:"list", close:"list", veh:"list", day:"close", post:"list", rating:"menu"};
 
 const DOCK = {"back":"secondary", "back wide":"secondary", "go":"primary", "go off":"primary", "go soft":"soft", "blue wide":"outline"};
 function drawDock(dock){       // унизу — «назад» і одна головна синя дія екрана
@@ -1028,6 +1101,23 @@ const A = {
   left: () => mark("none", {reason:S.why || "nomoney", left:false}),
   leftyes: () => mark("none", {reason:S.why || "nomoney", left:true}),
   problem: () => go("problem"),
+  zopen: async () => { const j = await api("zabir_items", {i:S.i}); if (j) { S.zi = j.items; S.zsel = {}; S.zq = ""; S.zfree = ""; S.zfq = 1; S.zag = null; S.zph = null; go("zitems"); } },
+  zitem: d => { const n = +d.n; if (S.zsel[n] !== undefined) delete S.zsel[n]; else S.zsel[n] = 1; $("zl").innerHTML = zListHtml(); drawDock(zDock()); },
+  zqty: d => { S.zn = +d.n; S.qty = S.zsel[S.zn] || 1; go("zqty"); },
+  zq1: d => { S.qty = Math.max(1, Math.min(S.zi[S.zn].qty, S.qty + +d.d)); render(true); },
+  zqok: () => { S.zsel[S.zn] = S.qty; go("zitems"); },
+  zfree: () => { S.zfq = S.zfq || 1; go("zfree"); },
+  zfq: d => { S.zfree = $("zfn") ? $("zfn").value : S.zfree; S.zfq = Math.max(1, Math.min(99, (S.zfq || 1) + +d.d)); render(true); },
+  zfreeok: () => { S.zfree = ($("zfn").value || "").trim().slice(0, 120); if (!S.zfree) return toast("Напиши, що це"); go("zitems"); },
+  zfreedel: () => { S.zfree = ""; render(true); },
+  znext: () => go("zok"),
+  zag: d => { S.zag = d.k; render(true); },
+  zsave: async () => {
+    const rows = Object.keys(S.zsel).map(n => ({id:S.zi[n].id, qty:S.zsel[n]}));
+    const j = await api("zabir_take", {i:S.i, rows, free:S.zfree, free_qty:S.zfq, agreed:S.zag, photo:S.zph});
+    if (j) { S.zsel = {}; S.zph = null; buzz("success"); toast(j.sum ? `Записав. До сплати менше на ${money(j.sum)}` : `Записав: ${j.n} поз. Склад знає`); go("card"); } },
+  zundo: async d => { const yes = async () => { if (await api("zabir_undo", {i:S.i, id:d.id})) { toast("Скасовано"); render(); } };
+    if (tg && tg.showConfirm) tg.showConfirm("Скасувати «забрав»? Склад дізнається.", ok => { if (ok) yes(); }); else if (confirm("Скасувати «забрав»? Склад дізнається.")) yes(); },
   noload: () => { S.nl = stop().ride.filter(x => !x.old).map(x => x.ref); go("noload"); },
   dispute: () => { S.dl = stop().ride.filter(x => x.old).map(x => x.ref); S.dnote = ""; go("dispute"); },
   dtick: d => { S.dnote = $("dnote") ? $("dnote").value : S.dnote; S.dl = S.dl.includes(d.r) ? S.dl.filter(x => x !== d.r) : S.dl.concat(d.r); render(true); },
@@ -1140,6 +1230,8 @@ document.addEventListener("input", ev => {
   if (S.day && (id === "boxes" || id === "sent" || id === "received")) { S.day[id] = ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 4); updDay(); }
   if (S.day && id === "desc") { S.day.desc = ev.target.value; updDay(); }
 });
+document.addEventListener("input", ev => { if (ev.target.id === "zq") { S.zq = ev.target.value; $("zl").innerHTML = zListHtml(); } });
+document.addEventListener("change", ev => { if (ev.target.id === "zph" && ev.target.files && ev.target.files[0]) zPhoto(ev.target.files[0]); });
 document.addEventListener("input", ev => { if (ev.target.id === "sum") { S.sum = ev.target.value.replace(/[^\d.,\s]/g, ""); if (S.scr === "pick") updPick(); } });
 
 (async function boot(){

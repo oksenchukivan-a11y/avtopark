@@ -303,3 +303,41 @@ def test_no_rides_on_holidays():
     finally:
         os.environ.pop("REYS_NO_RIDE")
     assert tail.next_workday("2027-01-06") == dt.date(2027, 1, 7)
+
+
+def test_take_back_list_comes_from_the_clients_recent_invoices():
+    """Картка №176: позиції беремо з останніх накладних клієнта в 1С — без сьогоднішніх, найновіші першими,
+    шапки читаємо окремо від рядків товарів (довгі відповіді 1С обрізає)."""
+    from reys import zabir
+    async def go():
+        with World() as f:
+            zabir._CACHE.clear()
+            today = dt.date.today()
+            day = lambda n: (today - dt.timedelta(days=n)).isoformat() + "T10:00:00"      # noqa: E731
+            f.data["Catalog_Номенклатура"] = [{"Ref_Key": "n1", "Description": "Лак 031"}, {"Ref_Key": "n2", "Description": "Шампунь 1 л"}]
+            row = lambda nk, q, s, ln: {"Номенклатура_Key": nk, "Количество": q, "Сумма": s, "LineNumber": ln}    # noqa: E731
+            f.data[REAL] = [
+                {"Ref_Key": "r1", "Number": "ОСПК0001625", "Date": day(2), "Контрагент_Key": "c9", "Агент_Key": "a1", "Posted": True,
+                 "Товары": [row("n1", 2, 270.0, 1), row("n2", 0, 0, 2)]},
+                {"Ref_Key": "r2", "Number": "ОСПК0001588", "Date": day(9), "Контрагент_Key": "c9", "Агент_Key": "a1", "Posted": True,
+                 "Товары": [row("n2", 3, 960.0, 1)]},
+                {"Ref_Key": "r3", "Number": "ОСПК0001700", "Date": day(0), "Контрагент_Key": "c9", "Агент_Key": "a1", "Posted": True,
+                 "Товары": [row("n1", 5, 675.0, 1)]},                                       # сьогоднішня — її й так везуть
+                {"Ref_Key": "r4", "Number": "ОСПК0000100", "Date": day(120), "Контрагент_Key": "c9", "Агент_Key": "a1", "Posted": True,
+                 "Товары": [row("n1", 1, 135.0, 1)]},                                       # старша за 90 днів
+                {"Ref_Key": "r5", "Number": "ОСПК0001600", "Date": day(3), "Контрагент_Key": "c8", "Агент_Key": "a1", "Posted": True,
+                 "Товары": [row("n1", 1, 135.0, 1)]}]                                       # чужий клієнт
+            st = {"key": "c9", "inv": [{"ref": "r3", "comment": ""}]}
+            got = await zabir.items_of(st)
+            assert [(x["id"], x["no"], x["name"], x["qty"], x["price"]) for x in got] == \
+                [("r1:1", "1625", "Лак 031", 2, 135.0), ("r2:1", "1588", "Шампунь 1 л", 3, 320.0)]
+            assert got[0]["mgr"] and got[0]["ref"] == "r1"
+            heads = [flt for obj, flt in f.calls if obj == REAL and "Контрагент_Key" in flt]
+            assert len(heads) == 1
+            n = len(f.calls)
+            assert await zabir.items_of(st) is got and len(f.calls) == n                    # 10 хвилин — з памʼяті
+            assert zabir.asks({"inv": [{"comment": "забрати лак 031 на обмін"}]}) and not zabir.asks({"inv": [{"comment": "набрати"}]})
+            for k in range(zabir.CACHE_MAX + 20):                                           # памʼять не росте без межі
+                zabir._remember(f"k{k}", [])
+            assert len(zabir._CACHE) <= zabir.CACHE_MAX
+    asyncio.run(go())

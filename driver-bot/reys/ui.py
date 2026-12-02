@@ -332,6 +332,15 @@ def report_parts(run, driver=""):
         out.append((f"🟢 Оплатили · {len(paid)}", "🟢 <b>Оплатили</b>\n" + q(*paid)))
     if rest:
         out.append((f"🟡 Без грошей · {len(rest)}", "🟡 <b>Без грошей і зауваження</b>\n" + q(*rest)))
+    back = [(s, t) for s in run["stops"] for t in s.get("zabir") or []]      # картка №176: товар, забраний з минулих накладних
+    if back:
+        total = sum(p.get("sum") or 0 for _, t in back for p in t["items"])
+        bad = sum(1 for _, t in back if t["agreed"] == "no")
+        head += f"\n↩️ Забрано товар з минулих накладних: {len(back)} · {e.money(total)}" + (f" · не погоджено: {bad}" if bad else "")
+        out.append((f"↩️ Забрано товар · {len(back)}", "↩️ <b>Забрано товар з минулих накладних</b> (на ці суми менше готівки)\n" + q(*[
+            f"<b>{h(s['name'])}</b> · {e.money(sum(p.get('sum') or 0 for p in t['items']))} · "
+            f"{'⚠️ НЕ ПОГОДЖЕНО' if t['agreed'] == 'no' else 'погоджено'}\n"
+            + h(", ".join(f"{p['name']} × {p['qty']:g}" for p in t["items"])) for s, t in back])))
     old = e.old_rows(run)                                 # власник 01.12: старі накладні — окремим рядком
     if old:
         word = {"dispute": "не платить, у менеджера", "paid": "оплачено", "part": "частково", "open": "без грошей"}
