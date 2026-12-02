@@ -1,4 +1,5 @@
 """Перевірки правил рейсу. Усі клієнти й суми вигадані."""
+import os
 from datetime import date
 
 from reys import build, engine as e, ui
@@ -168,3 +169,61 @@ def test_no_phone_like_runs_of_digits_in_card():
     for i, s in enumerate(r["stops"]):
         text = re.sub(r"<[^>]+>", "", ui.screen_card(s, i, "Точка 1 з 5")[0])
         assert not re.search(r"\d{3,}\s[—-]\s\d", text), text      # «1251 — 2 061» Telegram підсвічує як телефон
+
+
+def _kasa_goods_back_sample():
+    """Пробний файл каси для чату 1С: одна точка з «забрав з минулих накладних» (2 330 − 135 = 2 195) і одна звичайна.
+    Усе вигадане: клієнти, ключі, номери. Часи зафіксовано, щоб файл не мінявся від запуску до запуску."""
+    import datetime as dt
+    import tempfile
+    from reys import build, engine, kasa, store
+    store.DB_PATH = os.path.join(tempfile.mkdtemp(), "t.db")
+    store.init()
+    store.saw(333, "Водій А")
+    store.saw(444, "Водій Б")
+    g = lambda n: f"00000000-0000-4000-8000-{n:012x}"      # noqa: E731
+    run = build.demo_run(dt.date(2026, 12, 2))
+    run.pop("demo")
+    a = next(s for s in run["stops"] if s["name"].startswith("Салон А"))
+    b = next(s for s in run["stops"] if s["name"].startswith("Барбершоп"))
+    run.update(sheet_ref=g(0x8400), sheet_no="8400", firm="pk", title="Суми · місто", stops=[a, b])
+    a["key"], b["key"] = g(0xA1), g(0xB1)
+    a["inv"][0].update(ref=g(0x1701), no="1701", sum=2330.0)
+    for n, inv in enumerate(b["inv"]):
+        inv.update(ref=g(0x1710 + n), no=str(1710 + n))
+    a["zabir"] = [dict(id="36:z1", ts="2026-12-02T10:15:00", by=333, agreed="mgr", photo="36-demo-0", note="",
+                       items=[dict(name="Гель-лак № 031, 15 мл", qty=1.0, sum=135.0, nk=g(0x31), inv_no="1625", inv_ref=g(0x1625),
+                                   inv_date="2026-11-25", mgr="Менеджер")])]
+    engine.pay_all(a, 333)
+    engine.pay_all(b, 444)
+    a["status"]["ts"], b["status"]["ts"] = "2026-12-02T10:20:00", "2026-12-02T11:05:00"
+    data = kasa.build(36, run, [333, 444])
+    utc = lambda t: dt.datetime.fromisoformat(t).astimezone(dt.timezone.utc).isoformat(timespec="seconds")    # noqa: E731
+    data["closed_at_utc"] = utc("2026-12-02T15:40:00")
+    return data
+
+
+def test_kasa_sample_for_1c_matches_the_format():
+    """tests/fixtures/kasa_goods_back_pk.json — те, що «Рейс» справді пише: формат файла каси без нашого відома не зміниться.
+    Чат 1С звіряє по ньому свій розбір: у «Звіт менеджера» йде лише paid, рядки з paid 0 пропускаються,
+    погашене товаром закривається поверненням від складу."""
+    import json
+    data = _kasa_goods_back_sample()
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "kasa_goods_back_pk.json")
+    if os.environ.get("REYS_WRITE_FIXTURES") == "1":
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+    want = json.load(open(path, encoding="utf-8"))
+    for d in (data, want):                                  # місцевий час сервера різний — у UTC відмітки зсуваються
+        for row in d["payments"] + d["goods_back"]:
+            row.pop("ts_utc")
+    assert data == want
+    rows = [x for p in want["payments"] for x in p["alloc"]]
+    assert want["total_cash"] == round(sum(x["paid"] for x in rows), 2) == 2195.0 + 1620.0       # лише готівка
+    assert all(x["ref"] for x in rows if x["paid"] > 0)                                          # ключ накладної — у кожному рядку
+    first = want["payments"][0]
+    assert (first["due"], first["cash"], first["kind"]) == (2195.0, 2195.0, "paid")
+    assert [(x["full"], x["credit"], x["of"], x["paid"], x["closed"]) for x in first["alloc"]] == [(2330.0, 135.0, 2195.0, 2195.0, True)]
+    gb = want["goods_back"][0]
+    assert (gb["sum"], gb["by_id"], gb["by"], gb["agreed"]) == (135.0, 333, "Водій А", "mgr") and gb["items"][0]["inv_no"] == "1625"

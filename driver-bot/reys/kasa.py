@@ -62,6 +62,8 @@ def build(run_id, run, team):
             "payments": pays, "to_account": acct, "total_cash": round(sum(p["cash"] for p in pays), 2),
             # товар, забраний у клієнтів з минулих накладних: на ці суми менше готівки; у 1С це повернення, не каса
             "goods_back": [{"client": st["name"], "client_ref": st.get("key", ""), "id": t["id"], "agreed": t["agreed"],
+                            "by": names.get(t.get("by")) or str(t.get("by") or ""), "by_id": t.get("by"),      # хто записав «забрав»
+                            "ts_utc": _utc(t.get("ts")),
                             "sum": round(sum(p.get("sum") or 0 for p in t["items"]), 2), "photo": t.get("photo", ""),
                             "items": [{"name": p["name"], "qty": p["qty"], "sum": p["sum"], "inv_no": p.get("inv_no", ""),
                                        "inv_ref": p.get("inv_ref") or "", "nk": p.get("nk", "")} for p in t["items"]]}

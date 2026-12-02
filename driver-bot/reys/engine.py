@@ -129,7 +129,7 @@ def payable(st):
            for i in riding(st) if "BO" not in i["tags"]]
     rest = credit(st)                      # забране гасить спершу сьогоднішні накладні, решта — борг від найдавнішого
     for p in new + old:
-        cut = round(min(rest, p["sum"]), 2)
+        cut = round(float(min(rest, p["sum"])), 2)
         p["full"], p["credit"], p["sum"] = p["sum"], cut, round(p["sum"] - cut, 2)
         rest = round(rest - cut, 2)
     return old + new
