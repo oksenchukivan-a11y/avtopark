@@ -2,7 +2,8 @@
 в 1С створюються непроведені касові ордери — по одному на клієнта; бухгалтер їх лише проводить. Сам «Рейс» у 1С
 нічого не пише: він тільки складає файл і каже боту, де той лежить.
 
-Файл: <тека бази>/kasa/<день>_run<номер>_<фірма>.json (тека — REYS_KASA_DIR, якщо задана). Пробні, навчальні рейси
+Файл: <тека бази>/kasa/<день>_run<номер>_<фірма>.json (тека — REYS_KASA_DIR, якщо задана). В екіпажі кожен здає
+свою касу — тоді файлів кілька: …_p1.json, …_p2.json, у кожному лише свої точки. Пробні, навчальні рейси
 й знімки файла не дають."""
 import asyncio
 import inspect
@@ -29,7 +30,7 @@ def _utc(ts) -> str:
         return ""
 
 
-def build(run_id, run, team):
+def build(run_id, run, team, by=None, part=0, last=True):
     """Словник для файла. Розподіл готівки по накладних (alloc) — рівно той, що записано в момент відмітки:
     бухгалтеру треба знати, яку накладну закрито, особливо коли гроші дали не всі."""
     names = store.known_people()
@@ -59,6 +60,10 @@ def build(run_id, run, team):
             "sheet_ref": run.get("sheet_ref", ""), "sheet_no": run.get("sheet_no", ""),
             "closed_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "crew": [names.get(t_id) or str(t_id) for t_id in team], "crew_ids": list(team),
+            # власник 02.12: в екіпажі кожен здає свою касу. handed_by — хто здав саме ці гроші; part — номер здачі
+            # в рейсі (0 — рейс здано одним файлом, як раніше); last — чи ця здача закрила рейс. У файлі лише точки й
+            # витрати цієї здачі: сума файлів рейсу дорівнює касі рейсу, двічі нічого не потрапляє.
+            "handed_by": names.get(by) or str(by or ""), "handed_by_id": by, "part": part, "last": bool(last),
             "payments": pays, "to_account": acct, "total_cash": round(sum(p["cash"] for p in pays), 2),
             # товар, забраний у клієнтів з минулих накладних: на ці суми менше готівки; у 1С це повернення, не каса
             "goods_back": [{"client": st["name"], "client_ref": st.get("key", ""), "id": t["id"], "agreed": t["agreed"],
@@ -75,15 +80,15 @@ def build(run_id, run, team):
             "spent": t["spent"], "hand": t["hand"]}
 
 
-def write(run_id, run, team, trial=False):
+def write(run_id, run, team, trial=False, by=None, part=0, last=True):
     """Кладе файл здачі каси й кличе on_cash_closed. Повертає шлях або None (пробний рейс, збій запису).
     Збій тут касу не скасовує: вона вже здана."""
     if trial or run.get("demo") or run.get("snap"):
         return None
     try:
-        data = build(run_id, run, team)
+        data = build(run_id, run, team, by, part, last)
         os.makedirs(folder(), exist_ok=True)
-        path = os.path.join(folder(), f"{data['day']}_run{run_id}_{data['firm']}.json")
+        path = os.path.join(folder(), f"{data['day']}_run{run_id}_{data['firm']}{f'_p{part}' if part else ''}.json")
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)

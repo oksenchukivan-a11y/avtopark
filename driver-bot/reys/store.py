@@ -103,6 +103,7 @@ def open_run(tg_id):
             (tg_id, onec.firm())).fetchall()
         mates = {r["sheet_ref"]: {x["tg_id"] for x in c.execute(
             "SELECT tg_id FROM reys_crew WHERE sheet_ref=?", (r["sheet_ref"],))} for r in rows if r["tg_id"] != tg_id}
+    rows = [r for r in rows if not engine.done_for(_load(r), tg_id)]      # свою касу здав, точок не лишилось — рейс уже не його
     own = [r for r in rows if r["tg_id"] == tg_id]
     # чужий рейс — тільки якщо його відкрив напарник з того самого екіпажу (пробний рейс власника сюди не потрапляє)
     shared = [r for r in rows if r["tg_id"] != tg_id and r["tg_id"] in mates[r["sheet_ref"]]]
@@ -123,7 +124,15 @@ def other_open(tg_id):
             "(tg_id=?1 OR sheet_ref IN (SELECT sheet_ref FROM reys_crew WHERE tg_id=?1)) ORDER BY id DESC",
             (tg_id, onec.firm())).fetchall()
     got = [(r["id"], _load(r)) for r in rows]
-    return [(i, run) for i, run in got if not (run.get("demo") or run.get("snap"))]
+    return [(i, run) for i, run in got if not (run.get("demo") or run.get("snap")) and not engine.done_for(run, tg_id)]
+
+
+def handed_refs(tg_id):
+    """Путівки, по яких ця людина свою касу вже здала, а рейс іще відкритий: напарник свою не здав."""
+    with db() as c:
+        rows = c.execute("SELECT sheet_ref, data, ver FROM reys_runs WHERE status='open' AND sheet_ref<>'' AND "
+                         "(tg_id=?1 OR sheet_ref IN (SELECT sheet_ref FROM reys_crew WHERE tg_id=?1))", (tg_id,)).fetchall()
+    return {r["sheet_ref"] for r in rows if engine.done_for(_load(r), tg_id)}
 
 
 def run_times(run_id):
@@ -179,8 +188,10 @@ def drop(run_id):
 def create(tg_id, run):
     with db() as c:
         firm = onec.firm()                                      # новий рейс скидає попередній лише своєї фірми
-        c.execute("UPDATE reys_runs SET status='dropped', closed_at=? WHERE tg_id=? AND status='open' AND COALESCE(firm, 'pk')=?",
-                  (now(), tg_id, firm))
+        for r in c.execute("SELECT id, data, ver FROM reys_runs WHERE tg_id=? AND status='open' AND COALESCE(firm, 'pk')=?",
+                           (tg_id, firm)).fetchall():
+            if not _load(r).get("handovers"):                   # рейс, у якому хтось уже здав касу, не скидаємо: там гроші напарника
+                c.execute("UPDATE reys_runs SET status='dropped', closed_at=? WHERE id=? AND status='open'", (now(), r["id"]))
         cur = c.execute("INSERT INTO reys_runs(tg_id, sheet_ref, day, data, created_at, firm) VALUES(?,?,?,?,?,?)",
                         (tg_id, run["sheet_ref"], run["day"], _dump(run), now(), firm))
         run["_ver"] = 0

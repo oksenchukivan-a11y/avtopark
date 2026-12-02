@@ -13,6 +13,10 @@
   333,
   444
  ],
+ "handed_by": "",
+ "handed_by_id": null,
+ "part": 0,
+ "last": true,
  "payments": [
   {
    "client_ref": "00000000-0000-4000-8000-0000000000a1",

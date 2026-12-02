@@ -345,12 +345,22 @@ async def scenario_crew(seed=7):
             finding("екіпаж", "рейс з грошима", "водій пішов з рейсу екіпажу в інший, не здавши касу")
         if (await call("assign", _uid=BOSS, id="1c:" + CREW_REF, to=DRV_B, on=False))[0] == "ok":
             finding("екіпаж", "зміна екіпажу", "водія зняли з рейсу, у якому вже є відмітки")
-        hand = engine.totals(run_now(DRV_A))["hand"]
-        r = await call("close", _uid=DRV_B)
-        if r[0] != "ok" or abs(r[1]["done"]["hand"] - hand) > 0.01:
-            finding("екіпаж", "здача каси", f"напарник не зміг здати спільну касу або сума інша: {r}")
+        # власник 02.12: каса в кожного своя — здають обидва, сума двох має дорівнювати касі рейсу
+        whole, got = engine.totals(run_now(DRV_A))["hand"], 0.0
+        for uid in (DRV_B, DRV_A):
+            run = run_now(uid)
+            mine = engine.my_totals(run, uid, [DRV_A, DRV_B]) if run else None
+            r = await call("close", _uid=uid)
+            if r[0] == "ok":
+                got += r[1]["done"]["hand"]
+                if not mine or abs(r[1]["done"]["hand"] - mine["hand"]) > 0.01:
+                    finding("гроші", "екіпаж", f"водій здав не свою суму: {r[1]['done']['hand']} замість {mine and mine['hand']}")
+            elif mine and mine["can"]:
+                finding("екіпаж", "здача каси", f"водій не зміг здати свою касу: {r}")
+        if abs(got - whole) > 0.01:
+            finding("гроші", "екіпаж", f"сума зданих кас {got} ≠ каса рейсу {whole}")
         if run_now(DRV_A) or run_now(DRV_B):
-            finding("екіпаж", "здача каси", "після здачі в когось із екіпажу рейс лишився відкритим")
+            finding("екіпаж", "здача каси", "обидва здали свою касу, а рейс лишився відкритим")
         with store.db() as c:
             n = c.execute("SELECT COUNT(*) n FROM reys_runs WHERE sheet_ref=? AND status='closed'", (CREW_REF,)).fetchone()["n"]
         if n != 1:
@@ -456,7 +466,7 @@ async def scenario_warehouse(seed=5):
 
 
 async def scenario_daily(seed=11):
-    """Рішення власника 27.11: «Звіт за день» здається разом із касою — авто, ящики, пошта, стан авто."""
+    """Власник 02.12: «Звіт за день» — окремо від каси: авто на старті, ящики, пошта й стан авто — окремою кнопкою."""
     STATS["сценаріїв"] += 1
     rnd = random.Random(seed)
     sent = []
@@ -470,34 +480,33 @@ async def scenario_daily(seed=11):
             await call("all", i=k)
             if not run_now()["stops"][k]["status"]:
                 await call("given", i=k)
-        good = {"boxes": 9, "sent": 1, "received": 2, "ok": True}
-        if (await call("close", daily=good))[0] == "ok":
+        if (await call("close"))[0] == "ok":
             finding("захист", "звіт за день", "касу здано без вибору авто")
             return
+        if (await call("day", daily={"boxes": 9, "ok": True}))[0] == "ok":
+            finding("захист", "звіт за день", "звіт за день прийнято без вибору авто")
         for codes in ([], ["ZZ"], "AA1111AA", ["AA1111AA", "AA1111AA"], None):
             if (await call("vehicle", codes=codes))[0] == "ok":
                 finding("захист", "вибір авто", f"прийнято неправильний список авто: {codes!r}")
         await call("vehicle", codes=["BB2222BB", "AA1111AA"])
         if run_now().get("vehicles") != ["BB2222BB", "AA1111AA"]:              # порядок — як вибирав водій
             finding("логіка", "вибір авто", f"авто записались не так: {run_now().get('vehicles')}")
-        bad = [None, {}, {"boxes": "", "ok": True}, {"boxes": "абв", "ok": True}, {"boxes": -1, "ok": True},
-               {"boxes": 99999, "ok": True}, {"boxes": 5}, {"boxes": 5, "ok": "так"}, {"boxes": 5, "ok": False},
+        # власник 02.12: звіт за день — окремо від каси, частинами й до кінця дня; сміття не приймаємо
+        bad = [None, "9", {"boxes": "абв"}, {"boxes": -1}, {"boxes": 99999}, {"boxes": 5, "ok": False},
                {"boxes": 5, "ok": False, "desc": "подряпина"},               # два авто — не сказано, яке
-               {"boxes": 5, "ok": False, "car": "ZZ", "desc": "подряпина"}, {"boxes": 5, "sent": "x", "ok": True},
-               {"boxes": 5, "received": -3, "ok": True}]
-        for out, recv in (("x", 1), (-1, 0), (1, 99999)):
-            if (await call("post", sent=out, received=recv))[0] == "ok":
-                finding("захист", "пошта", f"прийнято неправильні числа: {out!r}, {recv!r}")
-        await call("post", sent=1, received=0)                                 # зранку відправив
-        await call("post", sent=1, received=2)                                 # у кінці маршруту ще й отримав
+               {"boxes": 5, "ok": False, "car": "ZZ", "desc": "подряпина"}, {"sent": "x"}, {"received": -3}, {"sent": 99999}]
         for d in bad:
-            if (await call("close", daily=d))[0] == "ok":
-                finding("захист", "звіт за день", f"касу здано з неповним звітом: {d!r}")
-                return
+            if (await call("day", daily=d))[0] == "ok":
+                finding("захист", "звіт за день", f"прийнято неправильний звіт: {d!r}")
+        await call("day", daily={"sent": 1})                                   # зранку відправив
+        await call("day", daily={"sent": 1, "received": 2})                    # у кінці маршруту ще й отримав
         rid = store.open_run(UID)[0]
-        r = await call("close", daily={"boxes": 9, "ok": False, "car": "BB2222BB", "desc": "  тріщина   на склі "})
+        if (await call("close"))[0] != "ok":
+            finding("збій", "звіт за день", "касу не здано, хоча звіт за день від неї вже не залежить")
+            return
+        r = await call("day", daily={"boxes": 9, "sent": 1, "received": 2, "ok": False, "car": "BB2222BB", "desc": "  тріщина   на склі "})
         if r[0] != "ok":
-            finding("збій", "звіт за день", f"правильний звіт не прийнято: {r[1]}")
+            finding("збій", "звіт за день", f"правильний звіт після здачі каси не прийнято: {r[1]}")
             return
         await daily.drain()
         rows = daily.rows(run_id=rid)
@@ -506,29 +515,26 @@ async def scenario_daily(seed=11):
         elif (rows[0]["boxes"], rows[0]["boxes_sent"], rows[0]["boxes_received"], rows[0]["damage_vehicle"],
               rows[0]["damage_desc"], rows[0]["vehicle"]) != (9, 1, 2, "BB2222BB", "тріщина на склі", "BB2222BB,AA1111AA"):
             finding("логіка", "звіт за день", f"у рядку не те, що ввів водій: {rows[0]}")
-        # частки екіпажу: скільки б не було ящиків, у сумі — рівно стільки, скільки ввели
+        # точки екіпажу: кожному — ті, які відмітив сам; у сумі — рівно всі відмічені, а пробіг авто рахується раз
         for n in range(40):
-            boxes, post = rnd.randint(0, 300), rnd.randint(0, 40)
             run = build.demo_run(hd.today())
             run.pop("demo")
-            run.update(sheet_ref=f"robot-{n}", vehicles=["AA1111AA"],
-                       daily={"boxes": boxes, "sent": post // 3, "received": post - post // 3, "ok": True,
-                              "damage_vehicle": "", "damage_desc": ""})
-            for s in run["stops"][:rnd.randint(1, len(run["stops"]))]:
-                s["status"] = {"kind": "paid", "cash": 0, "alloc": []}
+            run.update(sheet_ref=f"robot-{n}", vehicles=["AA1111AA"])
             team = [DRV_A, DRV_B][:rnd.randint(1, 2)]
+            for s in run["stops"][:rnd.randint(1, len(run["stops"]))]:
+                s["status"] = {"kind": "paid", "cash": 0, "alloc": [], "by": rnd.choice(team + [BOSS])}
             run_id = store.create(DRV_A, run)
-            got = daily.write(run_id, run, team, test=True)
+            got = [daily.write_row(run_id, run, t, team, t == team[-1], True) for t in team]
             pts = sum(1 for s in run["stops"] if s["status"])
-            if abs(sum(x["boxes"] for x in got) - boxes) > 0.011 or abs(sum(x["boxes_received"] + x["boxes_sent"] for x in got) - post) > 0.011 \
-                    or abs(sum(x["points"] for x in got) - pts) > 0.011 or sum(x["km_owner"] for x in got) != 1:
-                finding("гроші", "звіт за день", f"частки екіпажу з {len(team)} не дають цілого: ящиків {boxes}, пошта {post}, точок {pts}")
+            if sum(x["points"] for x in got) != pts or sum(x["km_owner"] for x in got) != 1:
+                finding("гроші", "звіт за день", f"точки екіпажу з {len(team)} не дають цілого: {[x['points'] for x in got]} із {pts}")
             store.drop(run_id)
     finally:
         daily.VEHICLES, daily.TO_REPORTS = keep[0], keep[1]
         os.environ.pop("REYS_TO_REPORTS", None) if keep[2] is None else os.environ.update(REYS_TO_REPORTS=keep[2])
         with store.db() as c:
             c.execute("DELETE FROM reys_daily")
+            c.execute("DELETE FROM reys_day")
             c.execute("UPDATE reys_runs SET status='dropped' WHERE tg_id IN (?,?) AND status='open'", (DRV_A, DRV_B))
 
 

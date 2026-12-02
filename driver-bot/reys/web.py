@@ -129,7 +129,7 @@ def _put(run_id, run, a, field):
         store.save(run_id, fresh)
 
 
-def _stop(run, a, free=False):
+def _stop(run, a, free=False, look=False):
     try:
         i = int(a.get("i"))
         st = run["stops"][i] if i >= 0 else None
@@ -137,6 +137,8 @@ def _stop(run, a, free=False):
         st = None
     if st is None:
         raise Bad("Список змінився, відкрий рейс заново")
+    if engine.handed(st) and not look:                   # гроші цієї точки вже здано — виправляти нема чого
+        raise Bad("Цю точку вже здано в касі")
     if free and st["status"]:
         raise Bad("Точку вже відмічено")
     return st
@@ -172,6 +174,8 @@ async def menu(uid, day=None, quick=False):
     admin = uid == hd.ADMIN
     sheets, note = [], ""
     names, own, done = store.known_people(), store.crews(), store.closed_refs(ignore=hd.trial_ids())
+    if not admin:
+        done = done | store.handed_refs(uid)                      # свою касу здав — путівка для нього закрита
     if onec.configured():
         try:
             seen = []
@@ -198,10 +202,6 @@ async def menu(uid, day=None, quick=False):
     run_id, run = store.open_run(uid)
     out = {"sheets": sheets, "note": note, "locked": bool(run and engine.has_marks(run) and not admin),
            "demo": os.environ.get("REYS_DEMO") == "1"}      # кнопка навчального рейсу — лише коли його ввімкнено для всіх
-    if daily.enabled():
-        owed = daily.owed(uid)                                    # касу здав напарник — свій звіт за день здається тут
-        out["owed"] = [dict(x, by=names.get(x["by"]) or "напарник") for x in owed]
-        out["late"] = [x for x in daily.late(uid) if x["run"] not in {o["run"] for o in owed}]   # пошту — після свого звіту
     out["rating"] = rating.view(uid) is not None                  # є що показати — в меню з'являється кнопка «Рейтинг»
     if len(firms()) > 1:                                          # два склади — дві плашки з числом незакритих точок
         out["firms"] = [await firm_card(uid, f, day) for f in firms()]
@@ -225,7 +225,7 @@ async def firm_card(uid, firm, day):
             card["left"] = len(engine.open_stops(run))
             return card
         try:
-            own, done = store.crews(), store.closed_refs(ignore=hd.trial_ids())
+            own, done = store.crews(), store.closed_refs(ignore=hd.trial_ids()) | store.handed_refs(uid)
             every = [s for s in await day_sheets(day, quick=True) if uid == hd.ADMIN or hd.may_take(uid, s["Ref_Key"], own.get(s["Ref_Key"], []))]
             mine = [s for s in every if s["Ref_Key"] not in done]
             card["closed"] = len(every) - len(mine)                       # по скількох путівках касу вже здано
@@ -249,7 +249,7 @@ async def a_menu(uid, a):
 
 async def a_assign(uid, a):
     """Власник складає екіпаж путівки: to — водій, on — додати чи зняти (to = 0 — зняти всіх).
-    У екіпажі один або двоє; рейс і каса в них спільні, а ящики автозвіт ділить навпіл."""
+    У екіпажі один або двоє; рейс у них спільний, а каса й звіт за день — у кожного свої (власник 02.12)."""
     what, on = str(a.get("id", "")), a.get("on", True)
     try:
         to = int(a.get("to") or 0)
@@ -333,7 +333,7 @@ async def _start(uid, a, took):
     except hd.Refused as e:
         raise Bad(str(e)) from None
     if daily.enabled() and not run.get("demo") and not run.get("snap") and not run.get("vehicles"):
-        cars = daily.cars_today(uid, run.get("day"))      # авто вже названо в рейсі іншої фірми — вдруге не питаємо
+        cars = daily.cars_today(uid, real=True)           # авто вже названо в рейсі іншої фірми — вдруге не питаємо
         if cars:
             run["vehicles"] = cars
     run_id = store.create(uid, run)
@@ -362,7 +362,7 @@ async def a_leave(uid, a):
 
 async def a_open(uid, a):
     run_id, run = _run(uid)
-    st = _stop(run, a)
+    st = _stop(run, a, look=True)
     if st["debts"] is None:
         await hd.load_debts(st)
         if st["debts"] is not None:
@@ -538,7 +538,7 @@ async def a_dispute_undo(uid, a):
 async def a_zabir_items(uid, a):
     """Позиції останніх накладних клієнта — водій забирає товар, якого сьогодні не везли (картка №176)."""
     run_id, run = _run(uid)
-    st = _stop(run, a)
+    st = _stop(run, a, look=True)
     its = await zabir.items_of(st)
     return {"items": [dict(id=x["id"], no=x["no"], date=x["date"], name=x["name"], qty=x["qty"], price=x["price"],
                            mgr=engine.clean(x.get("mgr", ""))) for x in its], "ask": zabir.asks(st)}
@@ -598,7 +598,7 @@ async def a_fix(uid, a):
 
 async def a_items(uid, a):
     run_id, run = _run(uid)
-    st = _stop(run, a)
+    st = _stop(run, a, look=True)
     if not engine.riding(st):
         raise Bad("У цій точці сьогодні немає накладних")
     fresh = st.get("items") is None
@@ -662,7 +662,7 @@ async def a_expense(uid, a):
     run_id, run = _run(uid)
     kind = str(a.get("kind") or "Нова пошта")[:30]
     v = _money(a.get("sum"))
-    run["expenses"].append({"kind": kind, "sum": v, "ts": store.now()})
+    run["expenses"].append({"kind": kind, "sum": v, "ts": store.now(), "by": uid})      # витрата — того, хто її записав
     store.log(run_id, uid, "expense", sum=v, kind=kind)
     store.save(run_id, run)
     return {}
@@ -671,7 +671,10 @@ async def a_expense(uid, a):
 async def a_expense_del(uid, a):
     run_id, run = _run(uid)
     try:
-        gone = run["expenses"].pop(int(a.get("k")))
+        k = int(a.get("k"))
+        if k < 0 or run["expenses"][k].get("h") or run["expenses"][k].get("by", uid) != uid:
+            raise IndexError                              # здану чи чужу витрату не прибрати
+        gone = run["expenses"].pop(k)
     except (TypeError, ValueError, IndexError):
         raise Bad("Витрату не знайдено") from None
     store.log(run_id, uid, "expense_del", **gone)
@@ -711,80 +714,60 @@ async def a_skip(uid, a):
     return {}
 
 
-async def a_post(uid, a):
-    """Пошта: відправив і отримав — будь-коли в рейсі (зранку або в кінці маршруту). Кожне введення — в журнал."""
-    run_id, run = _run(uid)
-    if not daily.enabled():
-        raise Bad("Пошту ще не ввімкнено")
-    was = dict(run.get("post") or {})
-    try:
-        now = daily.set_post(run, a.get("sent"), a.get("received"))
-    except ValueError as e:
-        raise Bad(str(e)) from None
-    store.log(run_id, uid, "post", was=was, **now)
-    store.save(run_id, run)
-    return {}
-
-
-async def a_post_late(uid, a):
-    """Пошта після здачі каси: тільки у своєму рейсі й тільки того ж дня. Кожна зміна — в журнал."""
-    if not daily.enabled():
-        raise Bad("Пошту ще не ввімкнено")
-    try:
-        run_id = int(a.get("run"))
-    except (TypeError, ValueError):
-        raise Bad("Рейс не знайдено") from None
-    if run_id not in {x["run"] for x in daily.late(uid)}:
-        raise Bad("Пошту можна дописати тільки в день рейсу")
-    try:
-        was, now = daily.amend_post(run_id, a.get("sent"), a.get("received"), by=uid)
-    except ValueError as e:
-        raise Bad(str(e)) from None
-    store.log(run_id, uid, "post_late", was=was, **now)
-    daily.start_push(run_id, "post")
-    return {"menu": await menu(uid, quick=True)}
-
-
-async def a_own_report(uid, a):
-    """Свій звіт за день від того з екіпажу, хто касу не здавав (власник 02.12). Тільки в день рейсу, тільки свій рядок;
-    каса вдруге не здається. Числа розійшлися з напарниковими — власник бачить обидва."""
+async def a_day(uid, a):
+    """Звіт за день (власник 02.12): окремо від каси й до кінця дня — ящики за день (і Профа, і Белки), пошта, стан авто.
+    Кожен пише своє; дописувати й виправляти можна, чинне останнє. Кожне збереження — в журнал."""
     if not daily.enabled():
         raise Bad("Звіт за день ще не ввімкнено")
+    cars = daily.cars_today(uid)
+    if not cars:
+        raise Bad("Звіт за день — після того, як відкриєш рейс і вибереш авто")
+    trial = uid in hd.trial_ids()
+    run_id, run = store.open_run(uid)
+    test = trial or bool(run and (run.get("demo") or run.get("snap")) and not daily.cars_today(uid, real=True))
     try:
-        run_id = int(a.get("run"))
-    except (TypeError, ValueError):
-        raise Bad("Рейс не знайдено") from None
-    try:
-        got, run, mode = daily.own_report(run_id, uid, a.get("daily"))
+        rec, fresh, was = daily.day_save(uid, a.get("daily"), test=test, cars=cars)
     except ValueError as e:
         raise Bad(str(e)) from None
-    store.log(run_id, uid, "daily_own", **got)
-    daily.start_push(run_id, "own", only=uid)
-    bot, names = STATE["bot"], store.known_people()
-    me = names.get(uid) or str(uid)
-    if bot and got.get("ok") is False:                   # пошкодження: фото — в чат, власник дізнається одразу
-        daily.wait_photo(uid, run_id)
-        car = daily.car_name(got["damage_vehicle"])
+    store.log(run_id or 0, uid, "day", **rec)
+    daily.start_push(uid)
+    bot = STATE["bot"]
+    if bot and fresh:                                    # пошкодження: фото — в чат, власник дізнається одразу
+        daily.wait_photo(uid)
+        car = daily.car_name(rec["damage_vehicle"])
         try:
-            hd.sent(await bot.send_message(uid, f"📷 <b>Надішли сюди фото пошкодження</b>\n{car}: {got['damage_desc']}",
+            hd.sent(await bot.send_message(uid, f"📷 <b>Надішли сюди фото пошкодження</b>\n{car}: {rec['damage_desc']}",
                                            parse_mode="HTML"))
-            if hd.ADMIN and hd.ADMIN != uid:
-                await bot.send_message(hd.ADMIN, f"⚠️ <b>Пошкодження авто {car}</b>\n{me}: {got['damage_desc']}",
+            if hd.ADMIN and hd.ADMIN != uid and not test:
+                me = store.known_people().get(uid) or str(uid)
+                await bot.send_message(hd.ADMIN, f"⚠️ <b>Пошкодження авто {car}</b>\n{me}: {rec['damage_desc']}",
                                        parse_mode="HTML")
         except Exception as e:
-            log.warning("reys: про пошкодження зі свого звіту не повідомлено: %s", e)
-    first = run.get("daily") or {}                       # числа того, хто здавав касу
-    keys = ([] if first.get("part") == "later" else ["boxes"]) + \
-           (["sent", "received"] if mode == "ask" and not first.get("part") else [])     # порівнюємо лише те, що питали в обох
-    if bot and hd.ADMIN and hd.ADMIN != uid and any(got.get(k) != first.get(k) for k in keys):
-        line = lambda d: f"📦 {d.get('boxes', 0)}" + (f" · 📤 {d.get('sent', 0)} · 📥 {d.get('received', 0)}" if "sent" in keys else "")  # noqa: E731
-        try:
-            title = view.run_view(run).get("title", "")
-            await bot.send_message(hd.ADMIN, f"⚠️ <b>Екіпаж назвав різні числа</b> · {title}\nЗдавав касу: {line(first)}\n"
-                                             f"{me}: {line(got)}", parse_mode="HTML")
-        except Exception as e:
-            log.warning("reys: про різні числа екіпажу не повідомлено: %s", e)
-    return {"menu": await menu(uid, quick=True)}
+            log.warning("reys: про пошкодження не повідомлено: %s", e)
+    # Із копії старого звіту: у 51 з 59 днів пара вписувала ту саму повну кількість ящиків. Тепер кожен пише своє й навпіл
+    # нічого не ділиться — тож якщо двоє з одного рейсу вписали однакове число, власник має це побачити: можливо, двічі.
+    if bot and hd.ADMIN and not test and rec["boxes"] and rec["boxes"] != was.get("boxes"):
+        names = store.known_people()
+        same = [m for m in mates(uid) if (daily.day_get(m) or {}).get("boxes") == rec["boxes"]]
+        if same:
+            try:
+                who = ", ".join(names.get(x) or str(x) for x in [uid] + same)
+                await bot.send_message(hd.ADMIN, f"⚠️ <b>Екіпаж вписав однакові ящики: {rec['boxes']}</b>\n{who}\n"
+                                                 f"Кожен пише лише свої. Якщо це ті самі ящики — їх пораховано двічі.", parse_mode="HTML")
+            except Exception as e:
+                log.warning("reys: про однакові ящики екіпажу не повідомлено: %s", e)
+    return {"menu": await menu(uid, quick=True)} if not run else {}
+
+
+def mates(uid):
+    """З ким людина сьогодні їде: екіпаж її відкритих справжніх рейсів і рейсів, де касу вже здавали."""
+    out = set(daily.mates_today(uid))
+    for f in firms() or [onec.firm()]:
+        with onec.use(f):
+            _, run = store.open_run(uid)
+        if run and not (run.get("demo") or run.get("snap")):
+            out |= set(store.crew(run.get("sheet_ref", "")))
+    return sorted(out - {uid})
 
 
 async def a_rating(uid, a):
@@ -904,39 +887,50 @@ async def voice(request: web.Request):
 
 
 async def a_close(uid, a, who=""):
+    """Здача каси. Власник 02.12: в екіпажі кожен здає свою — гроші з точок, які відмітив сам, і свої витрати.
+    Здача одного рейс іншому не закриває; рейс закривається, коли всі точки відмічено й нездного ні в кого не лишилось.
+    Точки без відмітки лишаються в рейсі — тому, хто здає останнім."""
     run_id, run = _run(uid)
-    if engine.open_stops(run):
-        raise Bad("Ще є точки без відмітки")
-    if daily.enabled():                                  # «Звіт за день» здається разом із касою — раз на день, а не в кожному рейсі
-        trial = uid in hd.trial_ids()
-        try:
-            mode = daily.need(uid, run, trial)
-            run["daily"] = daily.check(run, a.get("daily")) if mode == "ask" else daily.light(run, a.get("daily"), add=mode == "done")
-        except ValueError as e:
-            raise Bad(str(e)) from None
-    run["closed"] = True
-    t = engine.totals(run)
-    store.log(run_id, uid, "close", **{k: v for k, v in t.items() if k != "why"})
-    store.close(run_id, run)
-    kasa.write(run_id, run, team_of(uid, run), trial=uid in hd.trial_ids())      # гроші рейсу — бухгалтерії (30.11)
-    if run.get("daily"):
+    team = team_of(uid, run)
+    last = engine.is_last(run, uid, team)
+    if not last and (len(team) < 2 or not engine.holds(run, uid)):
+        if engine.open_stops(run):
+            raise Bad("Ще є точки без відмітки")
+        mine = any(h.get("by") == uid for h in run.get("handovers") or [])
+        raise Bad("Свою касу ти вже здав" if mine else "У тебе немає грошей до здачі — свою касу здає напарник")
+    if daily.enabled() and not run.get("vehicles"):
+        raise Bad("Спершу вибери авто")
+    trial = uid in hd.trial_ids()
+    sub, last, n = engine.hand_over(run, uid, team)
+    split = n > 1 or not last                            # касу рейсу здають частинами
+    t = engine.totals(sub)
+    store.log(run_id, uid, "close", **{k: v for k, v in t.items() if k != "why"}, part=n, last=last)
+    if last:
+        run["closed"] = sub["closed"] = True
+        store.close(run_id, run)
+    else:
+        store.save(run_id, run)
+    kasa.write(run_id, sub, team, trial=trial, by=uid, part=n if split else 0, last=last)      # гроші — бухгалтерії (30.11)
+    if daily.enabled():
         try:                                             # каса вже здана — збій звіту її не скасовує
-            test = bool(run.get("demo") or run.get("snap") or uid in hd.trial_ids())
-            daily.write(run_id, run, team_of(uid, run), test, by=uid)
-            store.log(run_id, uid, "daily", **run["daily"])
-            daily.start_enrich(run_id, run)              # штуки з 1С і кілометри — слідом, водій не чекає
-            if not run["daily"]["ok"]:
-                daily.wait_photo(uid, run_id)
+            test = bool(run.get("demo") or run.get("snap") or trial)
+            daily.write_row(run_id, run, uid, team, last, test)
+            for t_id in team if last else []:            # рейс закрито: рядок — кожному, хто їхав, навіть без відміток
+                if not daily.has_row(run_id, t_id):
+                    daily.write_row(run_id, run, t_id, team, False, test)
+                    daily.start_enrich(run_id, run, t_id)   # пробіг авто рахується на першому з екіпажу — навіть якщо він не відмічав
+            daily.start_enrich(run_id, run, uid)         # штуки з 1С і кілометри — слідом, водій не чекає
         except Exception:
-            log.exception("reys: звіт за день не записано (рейс %s)", run_id)
-    await after_close(uid, run, who, run_id)
+            log.exception("reys: рядок звіту за день не записано (рейс %s)", run_id)
+    gone = team if last else ([uid] if engine.done_for(run, uid) else [])
+    await after_close(uid, sub, who, run if last else None, team, split, gone)
     v = view.run_view(run)
-    d = run.get("daily") or {}                           # «ще поїдеш на пошту?» — лише у справжньому рейсі й поки пошту не вписано
-    late_run = run_id if d and not (d.get("sent") or d.get("received")) and any(x["run"] == run_id for x in daily.late(uid)) else None
+    names = store.known_people()
+    wait = [] if last else [names.get(x, str(x)) for x in team if x != uid and engine.holds(run, x)]
     return {"done": {"hand": t["hand"], "cash": t["cash"], "spent": t["spent"], "unpaid": t["unpaid"],
-                     "title": v["title"], "crew": v["crew"], "run": late_run, "trial": v["trial"],
-                     "firms": [await firm_card(uid, f, hd.today()) for f in firms()] if len(firms()) > 1 else None},
-            "run": None}
+                     "title": v["title"], "crew": v["crew"], "trial": v["trial"], "split": split, "last": last,
+                     "left": len(engine.open_stops(run)), "wait": wait,
+                     "firms": [await firm_card(uid, f, hd.today()) for f in firms()] if len(firms()) > 1 else None}}
 
 
 async def mgr_preview(bot, uid, run, who):
@@ -960,13 +954,14 @@ def team_of(uid, run):
     return team if uid in team else [uid]
 
 
-async def after_close(uid, run, who, run_id=None):
-    """Чат чиститься: кнопку рейсу прибираємо в усього екіпажу. Підсумок іде касиру, а не водієві."""
+async def after_close(uid, run, who, full=None, team=None, split=False, gone=None):
+    """Після здачі каси. run — те, що здано зараз (у екіпажі — лише своє); full — увесь рейс, якщо ця здача його закрила.
+    Чат чиститься: кнопку рейсу прибираємо в тих, для кого рейс скінчився. Підсумок іде касиру, а не водієві."""
     bot = STATE["bot"]
     if not bot:
         return
-    team, names = team_of(uid, run), store.known_people()
-    for t in team:
+    team, names = team or team_of(uid, run), store.known_people()
+    for t in team if gone is None else gone:
         chat_id, msg_id = store.screen(t)
         if msg_id:
             try:
@@ -974,34 +969,9 @@ async def after_close(uid, run, who, run_id=None):
             except Exception as e:                      # повідомлення могли стерти руками — це не біда
                 log.info("reys: кнопку рейсу не прибрано: %s", e)
             store.set_screen(t, None, None)
-    name = " + ".join(names.get(t) or (who if t == uid else str(t)) for t in team)
+    crew = " + ".join(names.get(t) or (who if t == uid else str(t)) for t in team)
+    name = f"{names.get(uid) or who or uid} · своя каса (екіпаж {crew})" if split else crew
     trial = uid in hd.trial_ids()                        # власник 30.11: «мої клацання нікуди ні на що не впливають»
-    for t in team:                                       # власник 02.12: касу здав один — другий ще здає свій звіт за день
-        if t == uid or run_id is None or not any(x["run"] == run_id for x in daily.owed(t)):
-            continue
-        try:
-            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-            kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-                text="📋 Здати свій звіт", web_app=WebAppInfo(url=launch_url()))]])
-            sent = await bot.send_message(t, f"📋 <b>Касу здав {names.get(uid) or who or 'напарник'}.</b>\n"
-                                             f"Здай свій звіт за день — до кінця дня ⬇️", reply_markup=kb, parse_mode="HTML")
-            store.set_screen(t, sent.chat.id, sent.message_id)
-        except Exception as e:
-            log.warning("reys: напарникові про свій звіт не написано: %s", e)
-    d = run.get("daily") or {}
-    if d and not d["ok"]:                                # фото пошкодження — у чаті, як у старому звіті
-        try:
-            car = daily.car_name(d["damage_vehicle"])
-            hd.sent(await bot.send_message(uid, f"📷 <b>Надішли сюди фото пошкодження</b>\n{car}: {d['damage_desc']}",
-                                           parse_mode="HTML"))
-        except Exception as e:
-            log.warning("reys: прохання про фото не надіслано: %s", e)
-        if hd.ADMIN and hd.ADMIN != uid and not run.get("demo") and not trial:     # як у старому звіті: власник дізнається одразу,
-            try:                                                     # а не коли (і якщо) водій надішле фото
-                await bot.send_message(hd.ADMIN, f"⚠️ <b>Пошкодження авто {car}</b>\n{name}: {d['damage_desc']}",
-                                       parse_mode="HTML")
-            except Exception as e:
-                log.warning("reys: про пошкодження власникові не повідомлено: %s", e)
     if not run.get("demo") or uid == hd.ADMIN:        # рішення власника 27.11: звіт менеджерам — поки приклад лише йому
         await mgr_preview(bot, uid, run, name)
         try:                                          # 27.11: помилки збору — по комірниках (поки приклад власникові)
@@ -1013,10 +983,10 @@ async def after_close(uid, run, who, run_id=None):
             log.warning("reys: звіт складу не зібрано: %s", ex)
     if run.get("demo"):                              # навчальний рейс нікому не звітує
         return
-    if tail.enabled() and run.get("tailable") and hd.ADMIN and uid not in hd.trial_ids():
-        async def left():                            # що з міських накладних дня лишилось на складі — уже без водія
+    if full and tail.enabled() and full.get("tailable") and hd.ADMIN and uid not in hd.trial_ids():
+        async def left():                            # що з міських накладних дня лишилось на складі — раз, коли рейс закрито
             try:
-                got = await tail.left_behind(run, ignore=hd.trial_ids(), parts=True)
+                got = await tail.left_behind(full, ignore=hd.trial_ids(), parts=True)
                 if got:
                     hd.sent(await fold.send(bot, hd.ADMIN, *got))
             except Exception as e:
@@ -1041,7 +1011,7 @@ ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "leave": a_leave,
            "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,
            "zabir_items": a_zabir_items, "zabir_take": a_zabir_take, "zabir_undo": a_zabir_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
-           "post": a_post, "post_late": a_post_late, "own_report": a_own_report, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
+           "day": a_day, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
 
 
 # ---------- веб ----------
@@ -1104,16 +1074,14 @@ async def answer(act, fn, uid, args, name):
     out.setdefault("ok", True)
     if "run" not in out:
         run_id, run = store.open_run(uid)
-        out["run"] = view.run_view(run) if run else None
-        if run and daily.enabled():                       # чи питати звіт за день саме в цьому рейсі
-            out["run"]["day_report"] = daily.need(uid, run, uid in hd.trial_ids())
-            out["run"]["day_wide"] = len(firms()) > 1 and out["run"]["day_report"] == "ask" and not run.get("demo") and \
-                bool(daily.cars_today(uid, run.get("day")))
+        out["run"] = view.run_view(run, uid, team_of(uid, run)) if run else None
+    if daily.enabled():                                   # звіт за день — окрема кнопка: що вже вписано
+        out["day"] = daily.day_view(uid, pair=bool(mates(uid)))
     if out.get("run"):                                    # плашка «Пробно»: навчальний, знімок або рейс власника по справжній путівці
         out["run"]["trial"] = bool(out["run"].get("trial") or uid in hd.trial_ids())
     if out.get("done"):
         out["done"]["trial"] = bool(out["done"].get("trial") or uid in hd.trial_ids())
-    out["cfg"] = {"call": os.environ.get("REYS_CALL", "link"), "daily": daily.enabled(), "admin": uid == hd.ADMIN,
+    out["cfg"] = {"call": os.environ.get("REYS_CALL", "link"), "daily": daily.enabled(), "admin": uid == hd.ADMIN, "firms": len(firms()),
                   "vehicles": daily.vehicles_view() if daily.enabled() else []}
     out["firm"] = onec.firm()
     return out

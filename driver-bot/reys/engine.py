@@ -243,6 +243,81 @@ def totals(run):
             "left": len(open_stops(run)), "stops": len(route(run))}
 
 
+# ---------- каса в екіпажі: кожен здає свою (власник 02.12) ----------
+# «Вони їдуть удвох, один іде на одну точку, другий — на іншу, і здають кожен свою касу. Хай кожен відповідає за свою».
+# Гроші точки — того, хто її відмітив (status.by). Здане позначається номером здачі (status.h, expense.h) і більше
+# не міняється. Рейс закривається, коли всі точки відмічено і в жодного з екіпажу не лишилось незданого.
+
+def handed(st) -> bool:
+    """Точку вже здано в чиїйсь касі — її не виправити."""
+    return bool(st.get("status") and st["status"].get("h"))
+
+
+def _held(x, uid, team, mine):
+    """Чи це незданий запис (відмітка або витрата): mine — саме цієї людини; інакше — когось іншого з екіпажу."""
+    if not x or x.get("h"):
+        return False
+    return x.get("by") == uid if mine else (x.get("by") != uid and x.get("by") in team)
+
+
+def holds(run, uid) -> bool:
+    """У людини є нездане: гроші з точок, які вона відмітила, або її витрати."""
+    return any(_held(s.get("status"), uid, (), True) for s in run["stops"]) or \
+        any(_held(x, uid, (), True) for x in run.get("expenses") or [])
+
+
+def others_hold(run, uid, team) -> bool:
+    return any(_held(s.get("status"), uid, team, False) for s in run["stops"]) or \
+        any(_held(x, uid, team, False) for x in run.get("expenses") or [])
+
+
+def is_last(run, uid, team) -> bool:
+    """Ця здача закриє рейс: усі точки відмічено, а в напарників нічого незданого немає."""
+    return not open_stops(run) and not others_hold(run, uid, team)
+
+
+def part(run, uid, team):
+    """Те, що людина здає зараз, — як окремий рейс: лише її нездані точки й витрати. Хто здає останнім, тому дістається
+    й усе, що лишилось нічиїм (точки поруч без відмітки, відмітки власника). Сума всіх частин дорівнює рейсу."""
+    last = is_last(run, uid, team)
+    stops = [s for s in run["stops"] if (not s.get("status") and last) or
+             (s.get("status") and not s["status"].get("h") and (last or s["status"].get("by") == uid))]
+    spent = [x for x in run.get("expenses") or [] if not x.get("h") and (last or x.get("by") == uid)]
+    return dict(run, stops=stops, expenses=spent), last
+
+
+def hand_over(run, uid, team):
+    """Здача каси однією людиною. Повертає (частина-рейс, чи це остання здача, номер здачі)."""
+    sub, last = part(run, uid, team)
+    n = len(run.get("handovers") or []) + 1
+    t = totals(sub)
+    for s in sub["stops"]:
+        if s.get("status"):
+            s["status"]["h"] = n
+    for x in sub["expenses"]:
+        x["h"] = n
+    run.setdefault("handovers", []).append({"n": n, "by": uid, "ts": datetime.now().isoformat(timespec="seconds"),
+                                            "cash": t["cash"], "spent": t["spent"], "hand": t["hand"], "last": last})
+    return sub, last, n
+
+
+def done_for(run, uid) -> bool:
+    """Рейс ще відкритий (напарник не здав свою касу), але для цієї людини він скінчився: свою вона здала,
+    точок без відмітки немає."""
+    return any(h.get("by") == uid for h in run.get("handovers") or []) and not open_stops(run) and not holds(run, uid)
+
+
+def my_totals(run, uid, team):
+    """Підсумок для екрана здачі каси однієї людини: гроші — лише її нездані, точки без відмітки — по всьому рейсу."""
+    sub, last = part(run, uid, team)
+    t = totals(sub)
+    mine = sum(1 for s in sub["stops"] if s.get("status")) + len(sub["expenses"])
+    t.update(left=len(open_stops(run)), stops=len(route(run)), last=last, mine=mine,
+             can=last or (len(team) > 1 and mine > 0),            # в екіпажі своє можна здати й тоді, коли точки ще лишились
+             given=round(sum(h["hand"] for h in run.get("handovers") or [] if h.get("by") == uid), 2))
+    return t
+
+
 def clean(name) -> str:
     """Ім'я з 1С без зайвих пробілів: «Прізвище  Ім'я » → «Прізвище Ім'я»."""
     return " ".join((name or "").split())

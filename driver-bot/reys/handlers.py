@@ -57,7 +57,7 @@ def trial_ids() -> set:
     return ({ADMIN} if ADMIN else set()) | ids_from_env("REYS_PREVIEW")
 
 
-CREW_MAX = 2                 # рішення власника 27.11: путівку везе екіпаж з одного-двох водіїв, усе навпіл
+CREW_MAX = 2                 # рішення власника 27.11: путівку везе екіпаж з одного-двох водіїв; каса й звіт у кожного свої (02.12)
 
 
 def demo_allowed(uid) -> bool:
@@ -112,6 +112,8 @@ def guard_start(uid, new_run, force=False):
             raise Refused("Цю путівку за тобою не закріплено")
         if ref in store.closed_refs(ignore=trial_ids()):
             raise Refused("По цій путівці касу вже здано")
+        if ref in store.handed_refs(uid):                    # напарник свою ще не здав — рейс живий, але вже не твій
+            raise Refused("Свою касу по цій путівці ти вже здав")
         if store.taken_by(ref, team | trial_ids()):
             raise Refused("Цю путівку вже відкрив інший водій")
     if real:
@@ -607,11 +609,9 @@ def manager_names():
 
 @router.message(F.photo, lambda m: daily.photo_wait(m.from_user.id) is not None)
 async def msg_damage_photo(m: Message):
-    """Фото пошкодження після здачі каси: file_id — у звіт за день, саме фото — власникові."""
+    """Фото пошкодження зі звіту за день: file_id — у звіт, саме фото — власникові."""
     uid, file_id = m.from_user.id, m.photo[-1].file_id
-    run_id = daily.photo_wait(uid)
-    row = next(iter(daily.rows(run_id=run_id)), {})
-    daily.set_photo(uid, run_id, file_id)
+    row = daily.set_photo(uid, file_id)                     # фото — у звіт за день цієї людини
     car, desc = row.get("damage_vehicle") or "", row.get("damage_desc") or ""
     if daily.ON_PHOTO and not row.get("test"):              # фото з пробного рейсу далі бота не йде
         try:
@@ -1184,11 +1184,15 @@ async def cb_hand(cb: CallbackQuery):
     run_id, run = await ctx(cb)
     if not run or engine.open_stops(run):
         return await cb.answer()
+    team = store.crew(run.get("sheet_ref", "")) if not (run.get("demo") or run.get("snap")) else []
+    team = team if cb.from_user.id in team else [cb.from_user.id]
+    if run.get("handovers") or not engine.is_last(run, cb.from_user.id, team):     # в екіпажі кожен здає свою касу — це вміє застосунок
+        return await cb.answer("Свою касу здавай у застосунку рейсу", show_alert=True)
+    engine.hand_over(run, cb.from_user.id, team)
     run["closed"] = True
     store.log(run_id, cb.from_user.id, "close", **{k: v for k, v in engine.totals(run).items() if k != "why"})
     store.close(run_id, run)
-    team = store.crew(run.get("sheet_ref", "")) if not (run.get("demo") or run.get("snap")) else []
-    kasa.write(run_id, run, team if cb.from_user.id in team else [cb.from_user.id], trial=cb.from_user.id in trial_ids())
+    kasa.write(run_id, run, team, trial=cb.from_user.id in trial_ids(), by=cb.from_user.id)
     await cb.answer("Касу здано")
     # екран рейсу замінюється одним підсумком — стрічка не росте
     await show(cb, ui.report(run, cb.from_user.full_name), [])
