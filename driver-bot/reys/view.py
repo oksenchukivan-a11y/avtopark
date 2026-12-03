@@ -106,6 +106,10 @@ def run_view(run, uid=None, crew=None):
             by = st["status"].get("by")
             sv["status"].update(handed=e.handed(st), mine=by == uid if uid else True,
                                 by=(who.get(by) or "") if who and by != uid else "")
+            c = st["status"].get("credit") if who else None     # кому зараховано точку: просили «навпіл» чи «віддати»
+            if c and (by == uid or c.get("to") == uid):
+                sv["status"]["credit"] = {"mode": c.get("mode"), "ok": bool(c.get("ok")), "to_me": c.get("to") == uid,
+                                          "who": who.get(by if c.get("to") == uid else c.get("to")) or "напарник"}
     left = round(sum(s["due"] for s in stops if s["where"] == "route" and not s["status"]), 2)
     order = [s["i"] for s in stops if s["where"] == "route"]
     title = "Демо-рейс" if run.get("demo") else (run.get("title") or f"Рейс {dm(run['day'])}")

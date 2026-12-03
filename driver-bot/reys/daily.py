@@ -269,8 +269,7 @@ def write_row(run_id, run, tg_id, team, last, test):
         hours = round((datetime.fromisoformat(closed) - datetime.fromisoformat(started)).total_seconds() / 3600, 1)
     except (TypeError, ValueError):
         hours = None
-    points = sum(1 for s in run["stops"] if s.get("status") and
-                 (s["status"].get("by") == tg_id or (last and s["status"].get("by") not in team)))
+    points = engine.points(run, tg_id, team)                      # з погодженим зарахуванням: навпіл — 0,5, віддав — 0
     route = "Навчальний рейс" if run.get("demo") else (run.get("title") or f"Путівка {run.get('sheet_no', '')}".strip())
     row = dict(run_id=run_id, tg_id=tg_id, day=run.get("day", ""), sheet_ref=run.get("sheet_ref", ""), route=route,
                vehicle=",".join(run.get("vehicles") or []), boxes=0, points=points, pieces=None, boxes_received=0, boxes_sent=0,
@@ -287,6 +286,15 @@ def write_row(run_id, run, tg_id, team, last, test):
                       tuple(row[f] for f in FIELDS))
     apply_day(tg_id, closed[:10])
     return row
+
+
+def repoint(run_id, run, team):
+    """Точку погодили з напарником уже після здачі каси: точки в рядках рейсу перераховуються."""
+    with store.db() as c:
+        for r in c.execute("SELECT tg_id FROM reys_daily WHERE run_id=?", (run_id,)).fetchall():
+            pts = engine.points(run, r["tg_id"], team)
+            c.execute("UPDATE reys_daily SET points=?, full_points=?, ts=? WHERE run_id=? AND tg_id=?",
+                      (pts, pts, store.now(), run_id, r["tg_id"]))
 
 
 def has_row(run_id, tg_id) -> bool:
@@ -306,21 +314,24 @@ def rows(day=None, run_id=None, with_test=False):
         return [dict(r) for r in got]
 
 
-async def pieces(run):
+async def pieces(run, weight=None):
     """Скільки штук товару доставлено: кількість із накладних, що їхали й лишились у клієнта,
-    мінус те, чого не вистачило або від чого клієнт відмовився. None — 1С не відповіла."""
-    refs, minus = set(), 0.0
+    мінус те, чого не вистачило або від чого клієнт відмовився. None — 1С не відповіла.
+    weight(точка) → частка, зарахована людині (1, 0.5, 0): штуки точки йдуть за тим самим зарахуванням, що й сама точка."""
+    refs, per = set(), []
     for s in run["stops"]:
         st = s.get("status")
-        if not st or st.get("kind") == "back" or s["key"].startswith("demo"):
+        w = (weight(s) if weight else 1.0) if st else 0.0
+        if not st or not w or st.get("kind") == "back" or s["key"].startswith("demo"):
             continue
-        refs |= {i["ref"] for i in engine.riding(s)}
-        minus += sum(p.get("qty") or 0 for p in s.get("probs", []) if p["kind"] in ("miss", "refuse"))
+        mine = {i["ref"] for i in engine.riding(s)}
+        refs |= mine
+        per.append((mine, sum(p.get("qty") or 0 for p in s.get("probs", []) if p["kind"] in ("miss", "refuse")), w))
     if not refs or not onec.configured():
         return None
     docs = await onec.by_keys(REAL, refs, "Ref_Key,Товары", n=8)   # накладні з рядками важкі: по 30 1С обрізає відповідь
-    total = sum(x.get("Количество") or 0 for d in docs for x in d.get("Товары") or [])
-    return max(0.0, round(total - minus, 2))
+    qty = {d.get("Ref_Key"): sum(x.get("Количество") or 0 for x in d.get("Товары") or []) for d in docs}
+    return max(0.0, round(sum(w * (sum(qty.get(r, 0) for r in mine) - minus) for mine, minus, w in per), 2))
 
 
 async def _call(fn, *a):
@@ -328,15 +339,12 @@ async def _call(fn, *a):
     return await out if inspect.isawaitable(out) else out
 
 
-async def enrich(run_id, run, tg_id):
+async def enrich(run_id, run, tg_id, team=None):
     """Після здачі каси, вже без водія: штуки з 1С (з точок, які відмітила ця людина), кілометри з GPS, і — якщо
     ввімкнено — запис у старий звіт. Пробіг дня стоїть на останньому за день рядку людини: в ранішому він був би неповним."""
-    mine = dict(run, stops=[s for s in run["stops"] if s.get("status") and s["status"].get("h") and
-                            s["status"].get("by") == tg_id])
-    if not any(h.get("by") != tg_id for h in run.get("handovers") or []):
-        mine = run                                                 # здавав один — усі точки рейсу його
+    team, closer = team or [tg_id], engine.final_by(run)
     try:
-        n = await pieces(mine)
+        n = await pieces(run, lambda s: engine.share(s, tg_id, team, closer))
     except Exception as e:                                         # 1С мовчить — звіт лишається без штук
         log.warning("reys: штуки з 1С не взято: %s", e)
         n = None
@@ -398,8 +406,8 @@ def start_push(tg_id):
     return task
 
 
-def start_enrich(run_id, run, tg_id):
-    task = asyncio.get_running_loop().create_task(enrich(run_id, run, tg_id))
+def start_enrich(run_id, run, tg_id, team=None):
+    task = asyncio.get_running_loop().create_task(enrich(run_id, run, tg_id, team))
     TASKS.add(task)
     task.add_done_callback(TASKS.discard)
     return task

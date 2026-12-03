@@ -586,6 +586,87 @@ async def zabir_photo(request: web.Request):
     return web.FileResponse(path, headers={"Content-Type": "image/jpeg", "Cache-Control": "no-store"})
 
 
+async def a_credit(uid, a):
+    """Кому зарахувати точку (власник 03.12): той, хто її відмітив, пропонує напарникові «навпіл» або «віддати».
+    Діє лише після згоди напарника; без неї точка лишається своєю. Гроші не рухаються — каса в того, хто взяв."""
+    run_id, run = _run(uid)
+    st = _stop(run, a, look=True)                        # зарахування можна міняти й після здачі каси: гроші воно не чіпає
+    s, mode = st.get("status"), a.get("mode")
+    mates_ = [t for t in team_of(uid, run) if t != uid]
+    if not s or s.get("by") != uid:
+        raise Bad("Зарахування міняє той, хто відмітив точку")
+    if not mates_:
+        raise Bad("Ти їдеш сам — ділити нема з ким")
+    if mode not in ("mine", "half", "give"):
+        raise Bad("Вибери: моя, навпіл чи напарнику")
+    was = s.get("credit")
+    if was and was.get("ok"):
+        raise Bad("Уже погоджено з напарником. Скасувати може він.")
+    if mode == "mine":
+        s.pop("credit", None)
+    else:
+        s["credit"] = {"mode": mode, "to": mates_[0], "ok": False, "ts": store.now()}
+    store.log(run_id, uid, "credit", stop=st["name"], mode=mode, to=mates_[0] if mode != "mine" else None)
+    store.save(run_id, run)
+    return {}
+
+
+def asks(uid):
+    """Запити до цієї людини: напарник пропонує зарахувати точку навпіл або віддає її. Видно і в зданому сьогодні рейсі."""
+    names, out = store.known_people(), []
+    for run_id, run, _ in store.runs_today(uid):
+        for i, st in enumerate(run["stops"]):
+            c = (st.get("status") or {}).get("credit")
+            if c and c.get("to") == uid and not c.get("ok"):
+                out.append({"run": run_id, "i": i, "name": st["name"], "mode": c.get("mode"),
+                            "who": names.get(st["status"].get("by")) or "Напарник"})
+    return out
+
+
+async def a_credit_ok(uid, a):
+    """Напарник відповідає одним дотиком: згоден — точка зараховується, як просили; ні — лишається в того, хто відмітив.
+    Погоджене напарник може й повернути. Працює і в рейсі, де касу сьогодні вже здано: точки в рядках перераховуються."""
+    try:
+        want, i = int(a.get("run")), int(a.get("i"))
+    except (TypeError, ValueError):
+        raise Bad("Запиту вже немає") from None
+    got = next(((rid, run, live) for rid, run, live in store.runs_today(uid) if rid == want), None)
+    st = got[1]["stops"][i] if got and 0 <= i < len(got[1]["stops"]) else None
+    c = (st.get("status") or {}).get("credit") if st else None
+    if not c or c.get("to") != uid:
+        raise Bad("Запиту вже немає")
+    run_id, run, live = got
+    if a.get("ok") is True:
+        c.update(ok=True, ok_ts=store.now())
+    else:
+        st["status"].pop("credit", None)
+    store.log(run_id, uid, "credit_ok", stop=st["name"], mode=c.get("mode"), ok=a.get("ok") is True, by=st["status"].get("by"))
+    store.save(run_id, run) if live else store.amend(run_id, run)
+    team = store.crew(run.get("sheet_ref", "")) or [uid]
+    if daily.enabled():                                  # касу вже хтось здав — рядки є: точки й штуки перераховуємо обом
+        daily.repoint(run_id, run, team)
+        for t in team:
+            if daily.has_row(run_id, t):
+                daily.start_enrich(run_id, run, t, team)
+    return {"menu": await menu(uid, quick=True)} if not store.open_run(uid)[1] else {}
+
+
+def day_points(uid):
+    """Точки людини за сьогодні з урахуванням погодженого: скільки всього, скільки навпіл, віддав і отримав."""
+    out = {"points": 0.0, "half": 0, "gave": 0, "got": 0}
+    for _, run, _ in store.runs_today(uid):
+        if run.get("demo") or run.get("snap"):
+            continue
+        team, closer = store.crew(run.get("sheet_ref", "")) or [uid], engine.final_by(run)
+        for st in run["stops"]:
+            c, by = engine.agreed(st), (st.get("status") or {}).get("by")
+            out["points"] += engine.share(st, uid, team, closer)
+            if c and (by == uid or c.get("to") == uid):
+                out["half" if c["mode"] == "half" else "gave" if by == uid else "got"] += 1
+    out["points"] = round(out["points"], 1)
+    return out
+
+
 async def a_fix(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a)
@@ -918,8 +999,8 @@ async def a_close(uid, a, who=""):
             for t_id in team if last else []:            # рейс закрито: рядок — кожному, хто їхав, навіть без відміток
                 if not daily.has_row(run_id, t_id):
                     daily.write_row(run_id, run, t_id, team, False, test)
-                    daily.start_enrich(run_id, run, t_id)   # пробіг авто рахується на першому з екіпажу — навіть якщо він не відмічав
-            daily.start_enrich(run_id, run, uid)         # штуки з 1С і кілометри — слідом, водій не чекає
+                    daily.start_enrich(run_id, run, t_id, team)   # пробіг авто рахується на першому з екіпажу — навіть якщо він не відмічав
+            daily.start_enrich(run_id, run, uid, team)   # штуки з 1С і кілометри — слідом, водій не чекає
         except Exception:
             log.exception("reys: рядок звіту за день не записано (рейс %s)", run_id)
     gone = team if last else ([uid] if engine.done_for(run, uid) else [])
@@ -1008,7 +1089,7 @@ async def after_close(uid, run, who, full=None, team=None, split=False, gone=Non
 ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "leave": a_leave, "assign": a_assign, "open": a_open,
            "all": _quick(engine.pay_all, "all"), "today": _quick(engine.pay_today, "tod"),
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
-           "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,
+           "fix": a_fix, "credit": a_credit, "credit_ok": a_credit_ok, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,
            "zabir_items": a_zabir_items, "zabir_take": a_zabir_take, "zabir_undo": a_zabir_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
            "day": a_day, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
@@ -1075,8 +1156,13 @@ async def answer(act, fn, uid, args, name):
     if "run" not in out:
         run_id, run = store.open_run(uid)
         out["run"] = view.run_view(run, uid, team_of(uid, run)) if run else None
+        if run:
+            out["run"]["id"] = run_id                     # щоб відповісти напарникові на запит по точці
     if daily.enabled():                                   # звіт за день — окрема кнопка: що вже вписано
         out["day"] = daily.day_view(uid, pair=bool(mates(uid)))
+        if out["day"]:
+            out["day"].update(day_points(uid))            # точки рахуються самі — у звіті їх лише видно
+    out["asks"] = asks(uid)                               # напарник просить погодити точку
     if out.get("run"):                                    # плашка «Пробно»: навчальний, знімок або рейс власника по справжній путівці
         out["run"]["trial"] = bool(out["run"].get("trial") or uid in hd.trial_ids())
     if out.get("done"):

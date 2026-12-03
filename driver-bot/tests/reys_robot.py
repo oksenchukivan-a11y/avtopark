@@ -345,6 +345,45 @@ async def scenario_crew(seed=7):
             finding("екіпаж", "рейс з грошима", "водій пішов з рейсу екіпажу в інший, не здавши касу")
         if (await call("assign", _uid=BOSS, id="1c:" + CREW_REF, to=DRV_B, on=False))[0] == "ok":
             finding("екіпаж", "зміна екіпажу", "водія зняли з рейсу, у якому вже є відмітки")
+        # власник 03.12: точку погоджують — «навпіл» чи «віддати» діє лише після згоди напарника; гроші не рухаються
+        team = [DRV_A, DRV_B]
+        marked = [(k, st["status"]["by"]) for k, st in enumerate(run_now(DRV_A)["stops"]) if st["status"] and st["status"].get("by") in team]
+        cash0 = {u: engine.my_totals(run_now(u), u, team)["cash"] for u in team}
+        total = sum(1 for st in run_now(DRV_A)["stops"] if st["status"])
+        pts = lambda: {u: engine.points(run_now(DRV_A), u, team) for u in team}      # noqa: E731
+        base, want = pts(), None
+        for n, (k, by) in enumerate(marked[:4]):
+            mate, mode = (DRV_B if by == DRV_A else DRV_A), ("half", "give", "half", "give")[n]
+            if (await call("credit", _uid=mate, i=k, mode=mode))[0] == "ok":
+                finding("екіпаж", "зарахування", "зарахування чужої точки змінив не той, хто її відмітив")
+            if (await call("credit", _uid=by, i=k, mode="усе мені"))[0] == "ok":
+                finding("захист", "зарахування", "прийнято невідомий спосіб зарахування")
+            if (await call("credit", _uid=by, i=k, mode=mode))[0] != "ok":
+                finding("екіпаж", "зарахування", f"не вдалося попросити «{mode}» для своєї точки")
+                continue
+            if pts() != (want or base):
+                finding("гроші", "зарахування", "точку перерахували без згоди напарника")
+            if (await call("credit_ok", _uid=by, run=rid, i=k, ok=True))[0] == "ok":
+                finding("екіпаж", "зарахування", "запит погодив той самий, хто його надіслав")
+            want = dict(want or base)
+            if n == 0:                                           # без підтвердження: лишається «моя»
+                continue
+            if n == 1:                                           # відмова: запит зникає
+                await call("credit_ok", _uid=mate, run=rid, i=k, ok=False)
+                continue
+            if (await call("credit_ok", _uid=mate, run=rid, i=k, ok=True))[0] != "ok":
+                finding("екіпаж", "зарахування", "напарник не зміг погодити запит")
+                continue
+            part = 0.5 if mode == "half" else 1.0
+            want[by], want[mate] = round(want[by] - part, 2), round(want[mate] + part, 2)
+            if (await call("credit", _uid=by, i=k, mode="mine"))[0] == "ok":
+                finding("екіпаж", "зарахування", "погоджене з напарником скасував той, хто віддав, без його згоди")
+        if want and pts() != want:
+            finding("гроші", "зарахування", f"точки після погодження не ті: {pts()} замість {want}")
+        if abs(sum(pts().values()) - sum(1 for st in run_now(DRV_A)["stops"] if st["status"] and st["status"].get("by") in team)) > 0.001:
+            finding("гроші", "зарахування", f"точки екіпажу в сумі не дорівнюють відміченим: {pts()} із {total}")
+        if {u: engine.my_totals(run_now(u), u, team)["cash"] for u in team} != cash0:
+            finding("гроші", "зарахування", "зарахування точки зрушило гроші в касі")
         # власник 02.12: каса в кожного своя — здають обидва, сума двох має дорівнювати касі рейсу
         whole, got = engine.totals(run_now(DRV_A))["hand"], 0.0
         for uid in (DRV_B, DRV_A):
@@ -523,10 +562,14 @@ async def scenario_daily(seed=11):
             team = [DRV_A, DRV_B][:rnd.randint(1, 2)]
             for s in run["stops"][:rnd.randint(1, len(run["stops"]))]:
                 s["status"] = {"kind": "paid", "cash": 0, "alloc": [], "by": rnd.choice(team + [BOSS])}
+                if len(team) > 1 and s["status"]["by"] in team and rnd.random() < 0.6:      # точку ділять або віддають; частину — без згоди
+                    s["status"]["credit"] = {"mode": rnd.choice(["half", "give"]), "ok": rnd.random() < 0.7,
+                                             "to": [t for t in team if t != s["status"]["by"]][0]}
+            run["handovers"] = [{"n": 1, "by": team[-1], "last": True}]       # відмітки не з екіпажу — тому, хто здав останнім
             run_id = store.create(DRV_A, run)
             got = [daily.write_row(run_id, run, t, team, t == team[-1], True) for t in team]
             pts = sum(1 for s in run["stops"] if s["status"])
-            if sum(x["points"] for x in got) != pts or sum(x["km_owner"] for x in got) != 1:
+            if abs(sum(x["points"] for x in got) - pts) > 0.001 or sum(x["km_owner"] for x in got) != 1:
                 finding("гроші", "звіт за день", f"точки екіпажу з {len(team)} не дають цілого: {[x['points'] for x in got]} із {pts}")
             store.drop(run_id)
     finally:

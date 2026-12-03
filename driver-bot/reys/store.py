@@ -127,6 +127,18 @@ def other_open(tg_id):
     return [(i, run) for i, run in got if not (run.get("demo") or run.get("snap")) and not engine.done_for(run, tg_id)]
 
 
+def runs_today(tg_id, day=None):
+    """Рейси людини за сьогодні в усіх фірмах — відкриті й ті, що закрито сьогодні: [(номер, рейс, чи відкритий)].
+    Для того, що не залежить від каси: погодити точку з напарником, порахувати точки дня."""
+    day = str(day or datetime.now().date())
+    with db() as c:
+        rows = c.execute(
+            "SELECT id, status, data, ver FROM reys_runs WHERE (status='open' OR (status='closed' AND substr(closed_at, 1, 10)=?2)) "
+            "AND (tg_id=?1 OR (sheet_ref IN (SELECT sheet_ref FROM reys_crew WHERE tg_id=?1) AND tg_id IN "
+            "(SELECT tg_id FROM reys_crew x WHERE x.sheet_ref=reys_runs.sheet_ref))) ORDER BY id", (tg_id, day)).fetchall()
+    return [(r["id"], _load(r), r["status"] == "open") for r in rows]      # пробний рейс власника по чужій путівці сюди не потрапляє
+
+
 def handed_refs(tg_id):
     """Путівки, по яких ця людина свою касу вже здала, а рейс іще відкритий: напарник свою не здав."""
     with db() as c:

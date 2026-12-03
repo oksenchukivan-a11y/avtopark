@@ -428,6 +428,7 @@ async function api(act, args){
     if ("run" in j) S.run = j.run;
     if (j.menu) S.menu = j.menu;
     if ("day" in j) S.rep = j.day;
+    if ("asks" in j) S.asks = j.asks;
     if (j.shut) { S.shut = j.msg; S.run = null; S.scr = "shut"; render(); return null; }
     if (!j.ok) { toast(j.msg || "Не вийшло"); buzz("error"); return null; }
     return j;
@@ -568,7 +569,7 @@ function whoSheet(st){
 /* ---------- екрани ---------- */
 function vMenu(){
   const m = S.menu || {sheets:[]};
-  let h = `<div class="u-head"><span class="u-h1">🚚 Рейс</span></div>` + firmsHtml(m.firms) + dayHtml();   // звіт за день — угорі, окремо від каси
+  let h = `<div class="u-head"><span class="u-h1">🚚 Рейс</span></div>` + firmsHtml(m.firms) + asksHtml() + dayHtml();   // звіт за день — угорі, окремо від каси
   if (m.locked)          // у рейсі вже є гроші чи відмітки — його не можна загубити
     return [h + `<div class="u-card red"><b>У тебе відкритий рейс з відмітками.</b><div>Спершу здай у ньому касу.</div></div>`, [["back wide", "← До рейсу", "list"]]];
   if (S.run) {               // власник 28.11: «не зрозумів» — кажемо, що саме станеться і що натиснути
@@ -610,6 +611,17 @@ function firmsHtml(firms, other){
     const sub = c.err ? "1С не відповідає" : c.left > 0 ? `${plural(c.left, "точка", "точки", "точок")} ще не закрито` : c.open ? "усі точки відмічено" : c.closed ? "касу здано" : "путівок немає";
     return `<div role="button" data-a="firm" data-f="${c.f}" class="${tone}${c.f === S.f && !other ? " on" : ""}"><b>${c.left}</b><span>${FIRM[c.f] || esc(c.name)}</span><span class="u-cap">${sub}</span></div>`;
   }).join("")}</div>`;
+}
+const CRED = {half:"навпіл", give:"віддає тобі"};
+function asksHtml(){           // власник 03.12: точку погоджують — напарник просить «навпіл» або віддає; відповідь одним дотиком
+  return (S.asks || []).map(q => `<div class="u-card org"><div><b>🤝 ${esc(q.who)}: ${esc(q.name)} — ${CRED[q.mode] || ""}</b></div>
+    <div class="u-tiles"><button class="u-btn wide ok" data-a="credok" data-run="${q.run}" data-i="${q.i}" data-ok="1"><span>✅ Згоден</span></button>
+    <button class="u-btn wide secondary" data-a="credok" data-run="${q.run}" data-i="${q.i}" data-ok="0"><span>Ні</span></button></div></div>`).join("");
+}
+function credTxt(c, mine){     // стан зарахування одним рядком
+  if (!c) return "";
+  const how = c.mode === "half" ? "навпіл" : mine ? "віддав" : "віддали мені";
+  return c.ok ? `${how} · ${c.who}` : mine ? `${c.mode === "half" ? "навпіл" : "віддаю"} — ${c.who} ще не погодив` : "";
 }
 function dayTxt(d){            // що вже вписано у звіт за день — одним рядком
   if (!d) return "";
@@ -690,7 +702,7 @@ function doneRow(st){          // зелений — забрав усе, пом
   const s = st.status, ico = s.cash > 0 ? (s.kind === "paid" ? "🟢" : "🟡") : (s.reason === "acct" ? "💳" : s.kind === "given" ? "⚪" : "🔴");
   const tone = s.cash > 0 ? (s.kind === "paid" ? "grn" : "org") : (s.reason === "acct" ? "org" : s.kind === "given" ? "gry" : "red");
   return `<div class="u-row"><i class="st ${tone}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div><div class="nm">${ico} ${esc(st.name)}</div><div class="sub">${esc(s.text)}${s.by ? ` · 👤 ${esc(s.by)}` : ""}${s.handed ? " · здано" : ""}</div></div>
+    <div><div class="nm">${ico} ${esc(st.name)}</div><div class="sub">${esc(s.text)}${s.by ? ` · 👤 ${esc(s.by)}` : ""}${s.handed ? " · здано" : ""}${s.credit && credTxt(s.credit, s.mine) ? ` · 🤝 ${esc(credTxt(s.credit, s.mine))}` : ""}</div></div>
     <span class="v u-num">${s.cash > 0 ? money(s.cash) : ""}</span></button><span></span></div>`;
 }
 function fold(key, label, n, inner){     // розділ списку, що згортається; стан пам'ятаємо, щоб не закривався після кожної відмітки
@@ -709,6 +721,7 @@ function vList(){
     <div class="u-track" style="--p:${pct}"><span class="tr">🚚</span><span class="fl">🏁</span></div><div class="u-pbar ${todo.length ? "blu" : "grn"} pos"><i style="width:${pct}%"></i></div>
     <div class="u-tiles"><div class="u-tile"><span class="l">💰 Ще зібрати</span><span class="v">${money(r.left_sum)}</span></div>
     <div class="u-tile grn"><span class="l">💵 ${r.crew && r.crew.length > 1 ? "У мене" : "Зібрано"}</span><span class="v">${money(t.cash)}</span></div></div></div>`;
+  h += asksHtml();
   if (r.demo && todo.length) h += `<button class="u-btn left" data-a="skip"><span>⏩ Одразу до каси<br><span class="u-sub" style="font-weight:500">навчальний рейс: відмітити решту точок одним дотиком</span></span></button>`;
   todo.forEach(s => h += rowHtml(s));
   if (!todo.length) h += `<div class="u-card grn"><div>🟢 ${t.can ? "Можна здавати касу" : "Усі точки відмічено"}</div></div>`;
@@ -749,6 +762,17 @@ function vCard(){
     h += `<div class="u-card grn"><div class="u-kv"><b>✅ ${esc(s.text)}</b><b>${s.cash > 0 ? money(s.cash) : ""}</b></div>
       ${s.alloc.map(a => `<div class="u-kv"><span>№ ${esc(a.no)}</span><b>${money(a.paid)}${a.paid < a.of - 0.005 ? " з " + money(a.of) : ""}</b></div>`).join("")}</div>`;
     if (s.by || s.handed) h += `<div class="u-sub">${s.by ? `👤 Відмітив ${esc(s.by)}` : "Відмітив ти"}${s.handed ? " · гроші вже здано в касу" : ""}</div>`;
+    if (r.crew && r.crew.length > 1) {                // кому зарахувати точку: моя / навпіл / напарнику — діє після згоди напарника
+      const c = s.credit, mode = c ? c.mode : "mine";
+      if (s.mine) h += `<div class="u-card"><b class="u-ttl">🤝 Кому зарахувати точку</b>
+        <div class="u-togs fill">${[["mine", "Мені"], ["half", "Навпіл"], ["give", "Напарнику"]].map(([k, t]) => `<button class="u-tog${mode === k ? " on" : ""}${c && c.ok ? " dim" : ""}" data-a="cred" data-m="${k}">${t}</button>`).join("")}</div>
+        <div class="u-sub">${c ? (c.ok ? `✅ ${esc(c.who)} погодив. Скасувати може він.` : `⏳ ${esc(c.who)} ще не погодив. Поки що точка твоя.`) : "Гроші не міняються — каса в того, хто взяв."}</div></div>`;
+      else if (c && c.to_me) h += c.ok
+        ? `<div class="u-card grn"><div>🤝 ${c.mode === "half" ? "Точка навпіл" : "Точку віддано тобі"} · ${esc(c.who)}</div><button class="u-btn secondary wide" data-a="credok" data-run="" data-i="${st.i}" data-ok="0"><span>↩️ Повернути точку</span></button></div>`
+        : `<div class="u-card org"><div><b>🤝 ${esc(c.who)} пропонує: ${c.mode === "half" ? "точка навпіл" : "точка тобі"}</b></div>
+          <div class="u-tiles"><button class="u-btn wide ok" data-a="credok" data-run="" data-i="${st.i}" data-ok="1"><span>✅ Згоден</span></button>
+          <button class="u-btn wide secondary" data-a="credok" data-run="" data-i="${st.i}" data-ok="0"><span>Ні</span></button></div></div>`;
+    }
     if (!r.closed && !s.handed) dock.push(["blue wide", "✏️ Виправити", "fix"]);
   } else {
     if (st.due > 0) {
@@ -989,6 +1013,7 @@ function vDay(){               // власник 02.12: окремо від ка
   if (!S.day) S.day = {boxes: p.boxes == null ? "" : String(p.boxes), sent: p.sent == null ? "" : String(p.sent), received: p.received == null ? "" : String(p.received), ok: p.ok == null ? null : p.ok, car: p.car || "", desc: p.desc || ""};
   const d = S.day, cars = p.cars || [];
   let h = `<div class="u-h2">📋 Звіт за день</div><div class="u-mut">Можна дописувати до кінця дня. Каса — окремо.</div>
+    ${p.points != null ? `<div class="u-card gry"><div class="u-kv"><span>📍 Точок за день · рахується само</span><b>${n1(p.points)}</b></div>${p.half || p.gave || p.got ? `<div class="u-sub">${[p.half ? `навпіл ${p.half}` : "", p.gave ? `віддав ${p.gave}` : "", p.got ? `від напарника ${p.got}` : ""].filter(Boolean).join(" · ")}</div>` : ""}</div>` : ""}
     <div class="u-card" id="c-boxes"><b class="u-ttl">📦 Скільки ящиків розвіз за день?</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div><div class="u-sub">${p.pair ? "Тільки свої, без ящиків напарника" : "Усі свої за день"}${S.cfg.firms > 1 ? ": і Профа, і Белки" : ""}.</div></div>
     <div class="u-card"><b class="u-ttl">${NP} Пошта</b><div class="u-tiles">
       <div><div class="u-sub">📤 Відправив</div><div class="u-inp"><div class="box"><input id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div></div></div>
@@ -1111,6 +1136,10 @@ const A = {
   all: () => mark("all"),
   today: () => mark("today"),
   given: () => mark("given"),
+  cred: async d => { if (await api("credit", {i:S.i, mode:d.m})) { if (d.m !== "mine") toast("Запит напарникові надіслано"); render(true); } },
+  credok: async d => {         // відповідь напарникові: з картки точки (рейс відкритий) або з плашки запиту (рейс може бути вже зданий)
+    const run = d.run || (S.asks || []).filter(q => String(q.i) === d.i).map(q => q.run)[0] || S.run && S.run.id;
+    if (await api("credit_ok", {run, i:+d.i, ok:d.ok === "1"})) { toast(d.ok === "1" ? "Погоджено" : "Відхилено"); render(true); } },
   fix: async () => { if (await api("fix", {i:S.i})) { toast("Відмітку знято"); render(); } },
   pick: () => { S.sel = []; S.sum = ""; go("pick"); },
   tick: d => { const k = +d.k; S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : S.sel.concat(k); updPick(); },

@@ -1221,6 +1221,92 @@ def test_crew_of_two_shares_one_run_but_each_hands_own_cash():
     asyncio.run(go())
 
 
+def test_crew_agrees_who_gets_the_point():
+    """Власник 03.12: «кожен водій повинен погоджувати точку з іншим — навпіл чи віддає іншому». Точка — того, хто
+    відмітив; «навпіл» і «віддати» діють лише після згоди напарника; гроші не рухаються; працює й після здачі каси."""
+    from reys import daily
+
+    async def go():
+        async with Drivers() as app:
+            daily.VEHICLES = dict(CARS)
+            try:
+                store.set_name(333, "Перший")
+                store.set_name(444, "Другий")
+                for who in (333, 444):
+                    await app.call("assign", id="1c:" + SHEET, to=who)
+                run = (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]
+                await app.call("vehicle", who=333, codes=["AA1111AA"])
+                todo = [x["i"] for x in run["stops"] if x["where"] == "route" and x["due"] > 0]
+                a, b, c, d = todo[:4]
+                mark = lambda who, i: app.call("all", who=who, i=i)                              # noqa: E731
+                pts = lambda: [(await_ := None) or engine.points(store.runs_today(333)[-1][1], w, [333, 444]) for w in (333, 444)]   # noqa: E731
+                await mark(333, a)
+                await mark(444, b)
+                cash = [(await app.call("state", who=w))[1]["run"]["totals"]["cash"] for w in (333, 444)]
+                j = (await app.call("state", who=444))[1]
+                assert j["asks"] == [] and j["day"]["points"] == 1 and pts() == [1, 1]
+                # перший пропонує «навпіл»: поки напарник не погодив — точка його
+                assert not (await app.call("credit", who=444, i=a, mode="half"))[1]["ok"]            # чужу відмітку не ділити
+                assert not (await app.call("credit", who=333, i=a, mode="собі"))[1]["ok"]
+                j = (await app.call("credit", who=333, i=a, mode="half"))[1]
+                assert j["ok"] and j["run"]["stops"][a]["status"]["credit"] == {"mode": "half", "ok": False, "to_me": False, "who": "Другий"}
+                assert pts() == [1, 1] and j["day"]["half"] == 0
+                j = (await app.call("state", who=444))[1]
+                assert j["asks"] == [{"run": 1, "i": a, "name": run["stops"][a]["name"], "mode": "half", "who": "Перший"}]
+                assert j["run"]["stops"][a]["status"]["credit"] == {"mode": "half", "ok": False, "to_me": True, "who": "Перший"}
+                assert not (await app.call("credit_ok", who=333, run=1, i=a, ok=True))[1]["ok"]      # сам собі не погодить
+                assert not (await app.call("credit_ok", who=444, run=1, i=b, ok=True))[1]["ok"]      # там запиту немає
+                j = (await app.call("credit_ok", who=444, run=1, i=a, ok=True))[1]                   # один дотик
+                assert j["ok"] and j["asks"] == [] and pts() == [0.5, 1.5]
+                assert (j["day"]["points"], j["day"]["half"]) == (1.5, 1)
+                j = (await app.call("credit", who=333, i=a, mode="mine"))[1]                         # погоджене сам не забере
+                assert not j["ok"] and "погоджено" in j["msg"] and pts() == [0.5, 1.5]
+                # другий віддає свою точку повністю
+                assert (await app.call("credit", who=444, i=b, mode="give"))[1]["ok"]
+                j = (await app.call("credit_ok", who=333, run=1, i=b, ok=True))[1]
+                assert pts() == [1.5, 0.5] and (j["day"]["got"], j["day"]["half"]) == (1, 1)
+                assert (await app.call("state", who=444))[1]["day"]["gave"] == 1
+                # відмова: запит зникає, точка лишається в того, хто відмітив; свій запит можна й самому зняти
+                await mark(444, c)
+                assert (await app.call("credit", who=444, i=c, mode="half"))[1]["ok"]
+                assert (await app.call("credit_ok", who=333, run=1, i=c, ok=False))[1]["asks"] == []
+                assert pts() == [1.5, 1.5] and "credit" not in (await app.call("state", who=444))[1]["run"]["stops"][c]["status"]
+                assert (await app.call("credit", who=444, i=c, mode="give"))[1]["ok"]
+                assert (await app.call("credit", who=444, i=c, mode="mine"))[1]["ok"] and (await app.call("state", who=333))[1]["asks"] == []
+                # гроші цим не рухаються: каса в того, хто взяв
+                assert [(await app.call("state", who=w))[1]["run"]["totals"]["cash"] for w in (333, 444)][0] == cash[0]
+                # запит лишився без відповіді до здачі каси — погодити можна й після, точки в рядках перерахуються
+                await mark(333, d)
+                assert (await app.call("credit", who=333, i=d, mode="give"))[1]["ok"]
+                for st in (await app.call("state", who=333))[1]["run"]["stops"]:
+                    if st["where"] == "route" and not st["status"]:
+                        await app.call("all" if st["due"] > 0 else "given", who=444, i=st["i"])
+                assert (await app.call("close", who=333))[1]["ok"] and (await app.call("close", who=444))[1]["done"]["last"]
+                await daily.drain()
+                rows = {r["tg_id"]: r["points"] for r in daily.rows(run_id=1)}
+                total = sum(1 for x in store.closed(1)["stops"] if x["status"])
+                assert rows == {333: pts()[0], 444: pts()[1]} and rows[333] + rows[444] == total and rows[333] == 2.5
+                j = (await app.call("state", who=444))[1]
+                assert j["run"] is None and [(x["i"], x["mode"]) for x in j["asks"]] == [(d, "give")]
+                j = (await app.call("credit_ok", who=444, run=1, i=d, ok=True))[1]
+                assert j["ok"] and j["asks"] == [] and j["menu"]
+                await daily.drain()
+                rows = {r["tg_id"]: r["points"] for r in daily.rows(run_id=1)}
+                assert rows == {333: 1.5, 444: total - 1.5}
+                with store.db() as cdb:
+                    ev = [x["action"] for x in cdb.execute("SELECT action FROM reys_events WHERE action IN ('credit', 'credit_ok') ORDER BY id")]
+                assert ev.count("credit") == 6 and ev.count("credit_ok") == 4
+                # один водій: ділити нема з ким
+                await app.call("assign", id="1c:" + OTHER, to=333)
+                await app.call("start", who=333, id="1c:" + OTHER)
+                await app.call("all", who=333, i=0)
+                j = (await app.call("credit", who=333, i=0, mode="half"))[1]
+                assert not j["ok"] and "сам" in j["msg"]
+            finally:
+                daily.VEHICLES = {}
+    asyncio.run(go())
+
+
 def test_two_at_once_do_not_erase_each_other():
     """Поки один чекає на 1С, другий відмічає точку: відмітка не губиться. Стара копія рейсу поверх нової не лягає."""
     async def go():
@@ -1499,7 +1585,8 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 j = (await app.call("vehicle", who=333, codes=["BB2222BB", "AA1111AA"]))[1]
                 assert j["run"]["vehicles"] == ["BB2222BB", "AA1111AA"]
                 assert j["day"] == {"boxes": None, "sent": None, "received": None, "ok": None, "car": "", "desc": "",
-                                    "cars": ["BB2222BB", "AA1111AA"], "pair": True, "done": False}
+                                    "cars": ["BB2222BB", "AA1111AA"], "pair": True, "done": False,
+                                    "points": 0.0, "half": 0, "gave": 0, "got": 0}
                 daily.PARCELS = lambda day: [{"supplier": "Постачальник", "ttn": "2045", "places": 3}, "сміття"]
                 assert (await app.call("parcels", who=333))[1]["parcels"] == [{"supplier": "Постачальник", "ttn": "2045", "places": 3}]
                 daily.PARCELS = lambda day: 1 / 0                                                     # джерело впало — звіт працює

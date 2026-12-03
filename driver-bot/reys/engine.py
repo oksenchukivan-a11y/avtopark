@@ -318,6 +318,44 @@ def my_totals(run, uid, team):
     return t
 
 
+# ---------- кому зарахувати точку (власник 03.12) ----------
+# «Кожен водій повинен погоджувати точку з іншим водієм — навпіл чи віддає іншому». Точка за замовчуванням — того, хто
+# її відмітив. Він може запропонувати напарникові «навпіл» або «віддати»; це діє лише після згоди напарника.
+# Гроші цим не рухаються: каса лишається в того, хто її взяв. Зарахування йде в точки й штуки звіту за день.
+
+CREDIT = {"half": 0.5, "give": 0.0}      # яка частка точки лишається тому, хто її відмітив
+
+
+def agreed(st):
+    """Погоджене зарахування точки або None (не просили чи напарник ще не погодив)."""
+    c = (st.get("status") or {}).get("credit")
+    return c if c and c.get("ok") and c.get("mode") in CREDIT else None
+
+
+def final_by(run):
+    """Хто здав останню касу рейсу (йому зараховуються відмітки не з екіпажу). None — рейс іще не закрито."""
+    hs = run.get("handovers") or []
+    return hs[-1].get("by") if hs and hs[-1].get("last") else None
+
+
+def share(st, uid, team, closer=None) -> float:
+    """Яка частка точки зарахована цій людині: 1, 0.5 або 0."""
+    s = st.get("status")
+    if not s:
+        return 0.0
+    c = agreed(st)
+    if s.get("by") == uid:
+        return CREDIT[c["mode"]] if c else 1.0
+    if c and c.get("to") == uid:
+        return 1.0 - CREDIT[c["mode"]]
+    return 1.0 if s.get("by") not in team and closer == uid else 0.0
+
+
+def points(run, uid, team) -> float:
+    closer = final_by(run)
+    return round(sum(share(st, uid, team, closer) for st in run["stops"]), 2)
+
+
 def clean(name) -> str:
     """Ім'я з 1С без зайвих пробілів: «Прізвище  Ім'я » → «Прізвище Ім'я»."""
     return " ".join((name or "").split())
