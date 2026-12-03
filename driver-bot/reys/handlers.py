@@ -391,7 +391,7 @@ async def load_sheet(ref: str, light: bool = False):
     run["firm"] = onec.firm()
     if where:                                                    # у шапці рейсу — куди їдемо, а не номер
         run["title"] = f"{where} · {ride:%d.%m}"
-    if onec.configured("bk"):                                    # два склади — у назві видно, чий це рейс
+    if onec.configured("bk") and not where:                      # власник 03.12: угорі — лише маршрут; фірму дописуємо, тільки коли напрямку немає
         run["title"] = f"{onec.FIRMS[onec.firm()]} · {run.get('title') or 'путівка ' + run.get('sheet_no', '')}"
     AGENTS.update(agents)
     if not light:

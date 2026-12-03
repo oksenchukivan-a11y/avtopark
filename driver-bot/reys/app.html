@@ -585,7 +585,7 @@ function vMenu(){
     // з 01.12 водій бере путівку сам: своя — «твоя»; яку вже взяв інший — видно, з ким доведеться їхати
     const mates = m.people || !(s.mates && s.mates.length) ? "" : s.mine === false
       ? `<br><span class="u-sub" style="font-weight:500">👤 уже взяв: ${esc(s.mates.join(", "))} · можна удвох</span>`
-      : `<br><span class="u-sub" style="font-weight:500">👥 удвох з ${esc(s.mates.join(", "))} · усе навпіл</span>`;
+      : `<br><span class="u-sub" style="font-weight:500">👥 удвох з ${esc(s.mates.join(", "))} · у кожного свої точки й каса</span>`;
     h += `<button class="u-btn left" data-a="start" data-id="${esc(s.id)}"><span><b>${s.done ? "🏁" : s.mine ? "✅" : "📄"} ${esc(s.title)}</b>${s.mine ? ` <span class="u-chip soft grn">твоя</span>` : ""}${s.done ? ` <span class="u-sub">касу здано</span>` : ""}${s.sub ? `<br><span class="u-sub" style="font-weight:500">${esc(s.sub)}</span>` : ""}${mates}</span></button>`;
     if (s.leave) h += `<button class="u-btn secondary wide" data-a="leave" data-id="${esc(s.id)}">🚪 Вийти з цієї путівки</button>`;
     if (m.people && s.id.startsWith("1c:")) {      // власник складає екіпаж: один або двоє водіїв
@@ -593,7 +593,7 @@ function vMenu(){
       h += `<div class="u-togs"><span class="u-sub" style="align-self:center">Екіпаж:</span>${m.people.length ? m.people.map(p => {
         const on = crew.includes(p.id);
         return `<button class="u-tog${on ? " on" : ""}${!on && full ? " dim" : ""}" data-a="assign" data-id="${esc(s.id)}" data-to="${p.id}" data-on="${on ? 0 : 1}">👤 ${esc(p.name)}</button>`;
-      }).join("") : `<span class="u-sub" style="align-self:center">водіїв у рейсі ще немає</span>`}${crew.length > 1 ? `<span class="u-sub" style="align-self:center">· каса в кожного своя</span>` : ""}</div>`;
+      }).join("") : `<span class="u-sub" style="align-self:center">водіїв у рейсі ще немає</span>`}${crew.length > 1 ? `<span class="u-sub" style="align-self:center">· у кожного свої точки й каса</span>` : ""}</div>`;
     }
   });
   if (m.demo) h += `<button class="u-btn left" data-a="start" data-id="demo"><span>🎓 Навчальний рейс</span></button>`;      // власник 30.11: тест закінчився — кнопки немає, доки не ввімкнуть REYS_DEMO
@@ -691,7 +691,7 @@ function doneRow(st){          // зелений — забрав усе, пом
   const s = st.status, ico = s.cash > 0 ? (s.kind === "paid" ? "🟢" : "🟡") : (s.reason === "acct" ? "💳" : s.kind === "given" ? "⚪" : "🔴");
   const tone = s.cash > 0 ? (s.kind === "paid" ? "grn" : "org") : (s.reason === "acct" ? "org" : s.kind === "given" ? "gry" : "red");
   return `<div class="u-row"><i class="st ${tone}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div><div class="nm">${ico} ${esc(st.name)}</div><div class="sub">${esc(s.text)}${s.boxes ? ` · 📦 ${s.boxes}` : ""}${s.by ? ` · 👤 ${esc(s.by)}` : ""}${s.handed ? " · здано" : ""}</div></div>
+    <div><div class="nm">${ico} ${esc(st.name)}</div><div class="sub">${esc(s.text)}${s.boxes ? ` · 📦 ${s.boxes} ящ.` : ""}${s.by ? ` · 👤 ${esc(s.by)}` : ""}${s.handed ? " · здано" : ""}</div></div>
     <span class="v u-num">${s.cash > 0 ? money(s.cash) : ""}</span></button><span></span></div>`;
 }
 function fold(key, label, n, inner){     // розділ списку, що згортається; стан пам'ятаємо, щоб не закривався після кожної відмітки
@@ -709,7 +709,6 @@ function vList(){
     <div class="u-track" style="--p:${pct}"><span class="tr">🚚</span><span class="fl">🏁</span></div><div class="u-pbar ${todo.length ? "blu" : "grn"} pos"><i style="width:${pct}%"></i></div>
     <div class="u-tiles"><div class="u-tile"><span class="l">💰 Ще зібрати</span><span class="v">${money(r.left_sum)}</span></div>
     <div class="u-tile grn"><span class="l">💵 ${r.crew && r.crew.length > 1 ? "У мене" : "Зібрано"}</span><span class="v">${money(t.cash)}</span></div></div></div>`;
-  if (r.demo && todo.length) h += `<button class="u-btn left" data-a="skip"><span>⏩ Одразу до каси<br><span class="u-sub" style="font-weight:500">навчальний рейс: відмітити решту точок одним дотиком</span></span></button>`;
   todo.forEach(s => h += rowHtml(s));
   if (!todo.length) h += `<div class="u-card grn"><div>🟢 ${t.can ? "Можна здавати касу" : "Усі точки відмічено"}</div></div>`;
   if (done.length) h += fold("done", "Відмічено", done.length, done.map(doneRow).join(""));
@@ -844,10 +843,10 @@ function zPhoto(file){            // стискаємо на телефоні: �
   img.onerror = () => toast("Фото не відкрилось. Спробуй ще раз.");
   img.src = url;
 }
-function vPair(){               // путівку вже взяв інший водій: приєднатися — це спільний рейс і каса, усе навпіл
+function vPair(){               // путівку вже взяв інший водій: приєднатися — рейс спільний, а точки й каса в кожного свої
   const p = S.pair || {names:[]};
   return [`<div class="u-center"><div style="font-size:56px">👥</div><div class="u-h2">Їдеш удвох з ${esc(p.names.join(", "))}?</div>
-    <div class="u-mut">Цю путівку вже взяв інший водій. Якщо так — рейс і каса у вас спільні, усе навпіл.</div></div>`,
+    <div class="u-mut">Цю путівку вже взяв інший водій. Якщо так — їдете разом, але кожен відмічає свої точки й здає свою касу.</div></div>`,
     [["back", "Ні, назад", "tomenu"], ["go", "👥 Так, удвох", "pairyes"]]];
 }
 function vDispute(){           // стара накладна: клієнт не платить — одразу менеджерові, у борги рейсу з позначкою «стара»
@@ -1079,8 +1078,7 @@ function render(keep){
   const y = keep ? window.scrollY : 0, focus = keep && document.activeElement && document.activeElement.id === "sum";
   const [html, dock] = V[S.scr]();
   // власник 30.11: «мої клацання нікуди ні на що не впливають» — на пробному й навчальному рейсі це видно на кожному екрані
-  const trial = S.scr === "done" ? S.done && S.done.trial : S.run && S.run.trial && !["menu", "shut", "rating", "pair", "day"].includes(S.scr);
-  $("main").innerHTML = (trial ? `<div class="u-modbar">🧪 Пробно — нікуди не піде</div>` : "") + html;
+  $("main").innerHTML = html;                 // власник 03.12: плашку «Пробно» вгорі прибрано — зайвий текст
   drawDock(dock);
   window.scrollTo(0, y);
   if (focus) { const i = $("sum"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
