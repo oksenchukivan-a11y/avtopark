@@ -1221,92 +1221,6 @@ def test_crew_of_two_shares_one_run_but_each_hands_own_cash():
     asyncio.run(go())
 
 
-def test_crew_agrees_who_gets_the_point():
-    """Власник 03.12: «кожен водій повинен погоджувати точку з іншим — навпіл чи віддає іншому». Точка — того, хто
-    відмітив; «навпіл» і «віддати» діють лише після згоди напарника; гроші не рухаються; працює й після здачі каси."""
-    from reys import daily
-
-    async def go():
-        async with Drivers() as app:
-            daily.VEHICLES = dict(CARS)
-            try:
-                store.set_name(333, "Перший")
-                store.set_name(444, "Другий")
-                for who in (333, 444):
-                    await app.call("assign", id="1c:" + SHEET, to=who)
-                run = (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]
-                await app.call("vehicle", who=333, codes=["AA1111AA"])
-                todo = [x["i"] for x in run["stops"] if x["where"] == "route" and x["due"] > 0]
-                a, b, c, d = todo[:4]
-                mark = lambda who, i: app.call("all", who=who, i=i)                              # noqa: E731
-                pts = lambda: [(await_ := None) or engine.points(store.runs_today(333)[-1][1], w, [333, 444]) for w in (333, 444)]   # noqa: E731
-                await mark(333, a)
-                await mark(444, b)
-                cash = [(await app.call("state", who=w))[1]["run"]["totals"]["cash"] for w in (333, 444)]
-                j = (await app.call("state", who=444))[1]
-                assert j["asks"] == [] and j["day"]["points"] == 1 and pts() == [1, 1]
-                # перший пропонує «навпіл»: поки напарник не погодив — точка його
-                assert not (await app.call("credit", who=444, i=a, mode="half"))[1]["ok"]            # чужу відмітку не ділити
-                assert not (await app.call("credit", who=333, i=a, mode="собі"))[1]["ok"]
-                j = (await app.call("credit", who=333, i=a, mode="half"))[1]
-                assert j["ok"] and j["run"]["stops"][a]["status"]["credit"] == {"mode": "half", "ok": False, "to_me": False, "who": "Другий"}
-                assert pts() == [1, 1] and j["day"]["half"] == 0
-                j = (await app.call("state", who=444))[1]
-                assert j["asks"] == [{"run": 1, "i": a, "name": run["stops"][a]["name"], "mode": "half", "who": "Перший"}]
-                assert j["run"]["stops"][a]["status"]["credit"] == {"mode": "half", "ok": False, "to_me": True, "who": "Перший"}
-                assert not (await app.call("credit_ok", who=333, run=1, i=a, ok=True))[1]["ok"]      # сам собі не погодить
-                assert not (await app.call("credit_ok", who=444, run=1, i=b, ok=True))[1]["ok"]      # там запиту немає
-                j = (await app.call("credit_ok", who=444, run=1, i=a, ok=True))[1]                   # один дотик
-                assert j["ok"] and j["asks"] == [] and pts() == [0.5, 1.5]
-                assert (j["day"]["points"], j["day"]["half"]) == (1.5, 1)
-                j = (await app.call("credit", who=333, i=a, mode="mine"))[1]                         # погоджене сам не забере
-                assert not j["ok"] and "погоджено" in j["msg"] and pts() == [0.5, 1.5]
-                # другий віддає свою точку повністю
-                assert (await app.call("credit", who=444, i=b, mode="give"))[1]["ok"]
-                j = (await app.call("credit_ok", who=333, run=1, i=b, ok=True))[1]
-                assert pts() == [1.5, 0.5] and (j["day"]["got"], j["day"]["half"]) == (1, 1)
-                assert (await app.call("state", who=444))[1]["day"]["gave"] == 1
-                # відмова: запит зникає, точка лишається в того, хто відмітив; свій запит можна й самому зняти
-                await mark(444, c)
-                assert (await app.call("credit", who=444, i=c, mode="half"))[1]["ok"]
-                assert (await app.call("credit_ok", who=333, run=1, i=c, ok=False))[1]["asks"] == []
-                assert pts() == [1.5, 1.5] and "credit" not in (await app.call("state", who=444))[1]["run"]["stops"][c]["status"]
-                assert (await app.call("credit", who=444, i=c, mode="give"))[1]["ok"]
-                assert (await app.call("credit", who=444, i=c, mode="mine"))[1]["ok"] and (await app.call("state", who=333))[1]["asks"] == []
-                # гроші цим не рухаються: каса в того, хто взяв
-                assert [(await app.call("state", who=w))[1]["run"]["totals"]["cash"] for w in (333, 444)][0] == cash[0]
-                # запит лишився без відповіді до здачі каси — погодити можна й після, точки в рядках перерахуються
-                await mark(333, d)
-                assert (await app.call("credit", who=333, i=d, mode="give"))[1]["ok"]
-                for st in (await app.call("state", who=333))[1]["run"]["stops"]:
-                    if st["where"] == "route" and not st["status"]:
-                        await app.call("all" if st["due"] > 0 else "given", who=444, i=st["i"])
-                assert (await app.call("close", who=333))[1]["ok"] and (await app.call("close", who=444))[1]["done"]["last"]
-                await daily.drain()
-                rows = {r["tg_id"]: r["points"] for r in daily.rows(run_id=1)}
-                total = sum(1 for x in store.closed(1)["stops"] if x["status"])
-                assert rows == {333: pts()[0], 444: pts()[1]} and rows[333] + rows[444] == total and rows[333] == 2.5
-                j = (await app.call("state", who=444))[1]
-                assert j["run"] is None and [(x["i"], x["mode"]) for x in j["asks"]] == [(d, "give")]
-                j = (await app.call("credit_ok", who=444, run=1, i=d, ok=True))[1]
-                assert j["ok"] and j["asks"] == [] and j["menu"]
-                await daily.drain()
-                rows = {r["tg_id"]: r["points"] for r in daily.rows(run_id=1)}
-                assert rows == {333: 1.5, 444: total - 1.5}
-                with store.db() as cdb:
-                    ev = [x["action"] for x in cdb.execute("SELECT action FROM reys_events WHERE action IN ('credit', 'credit_ok') ORDER BY id")]
-                assert ev.count("credit") == 6 and ev.count("credit_ok") == 4
-                # один водій: ділити нема з ким
-                await app.call("assign", id="1c:" + OTHER, to=333)
-                await app.call("start", who=333, id="1c:" + OTHER)
-                await app.call("all", who=333, i=0)
-                j = (await app.call("credit", who=333, i=0, mode="half"))[1]
-                assert not j["ok"] and "сам" in j["msg"]
-            finally:
-                daily.VEHICLES = {}
-    asyncio.run(go())
-
-
 def test_two_at_once_do_not_erase_each_other():
     """Поки один чекає на 1С, другий відмічає точку: відмітка не губиться. Стара копія рейсу поверх нової не лягає."""
     async def go():
@@ -1584,28 +1498,45 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 # пересіли посеред дня: авто додається в порядку поїздки, кожна зміна — в журнал
                 j = (await app.call("vehicle", who=333, codes=["BB2222BB", "AA1111AA"]))[1]
                 assert j["run"]["vehicles"] == ["BB2222BB", "AA1111AA"]
-                assert j["day"] == {"boxes": None, "sent": None, "received": None, "ok": None, "car": "", "desc": "",
+                assert j["day"] == {"boxes": 0, "sent": None, "received": None, "ok": None, "car": "", "desc": "",
                                     "cars": ["BB2222BB", "AA1111AA"], "pair": True, "done": False,
-                                    "points": 0.0, "half": 0, "gave": 0, "got": 0}
+                                    "points": 0, "cash": 0.0, "debt_cash": 0.0}
                 daily.PARCELS = lambda day: [{"supplier": "Постачальник", "ttn": "2045", "places": 3}, "сміття"]
                 assert (await app.call("parcels", who=333))[1]["parcels"] == [{"supplier": "Постачальник", "ttn": "2045", "places": 3}]
                 daily.PARCELS = lambda day: 1 / 0                                                     # джерело впало — звіт працює
                 assert (await app.call("parcels", who=333))[1]["parcels"] == []
                 # пошту отримали зранку — записали одразу, решту допишуть потім
                 j = (await app.call("day", who=333, daily={"received": 2}))[1]
-                assert j["ok"] and (j["day"]["received"], j["day"]["boxes"], j["day"]["done"]) == (2, None, False)
+                assert j["ok"] and (j["day"]["received"], j["day"]["boxes"], j["day"]["done"]) == (2, 0, False)
                 full = {"boxes": "7", "sent": "1", "received": "3", "ok": False, "car": "AA1111AA", "desc": "подряпина на бампері"}
-                for bad, word in ((None, "Нема"), ({"boxes": "абв"}, "число"), ({"boxes": "-2"}, "число"), ({"sent": "x"}, "число"),
+                for bad, word in ((None, "Нема"), ({"received": "-2"}, "число"), ({"sent": "x"}, "число"),
                                   (dict(full, car=""), "Яке авто"), (dict(full, desc=" "), "Опиши")):
                     j = (await app.call("day", who=333, daily=bad))[1]
                     assert not j["ok"] and word in j["msg"] and j["day"]["received"] == 2, (bad, j["msg"])
                 assert not (await app.call("day", daily={"boxes": 1}))[1]["ok"]                        # власник нікуди не їхав
                 # точки відмічають по черзі; каса в кожного своя й без анкети
-                for st in (await app.call("state", who=333))[1]["run"]["stops"]:
-                    if st["where"] == "route" and not st["status"]:
-                        await app.call("all" if st["due"] > 0 else "given", who=333 if st["i"] % 2 else 444, i=st["i"])
-                marked = {w: sum(1 for x in store.open_run(333)[1]["stops"] if x["status"] and x["status"]["by"] == w) for w in (333, 444)}
-                assert marked[333] and marked[444]
+                # ящики ставляться на точці разом із відміткою й лягають на того, хто відмітив (власник 03.12)
+                todo = [st for st in (await app.call("state", who=333))[1]["run"]["stops"] if st["where"] == "route" and not st["status"]]
+                assert all(st["boxes"] == 1 for st in todo if st["carries"]) and any(st["carries"] for st in todo)
+                first = next(st for st in todo if st["carries"])
+                for bad in ("абв", -1, 999):                                                        # сміття не приймаємо, точка лишається без відмітки
+                    j = (await app.call("given", who=333, i=first["i"], boxes=bad))[1]
+                    assert not j["ok"] and "Ящики" in j["msg"] and not j["run"]["stops"][first["i"]]["status"]
+                for st in todo:
+                    who = 333 if st["i"] % 2 else 444
+                    j = (await app.call("all" if st["due"] > 0 else "given", who=who, i=st["i"], boxes=2 if who == 333 else 3))[1]
+                    assert j["run"]["stops"][st["i"]]["status"]["boxes"] == ((2 if who == 333 else 3) if st["carries"] else 0)
+                mine = next(st["i"] for st in todo if st["carries"] and st["i"] % 2)                 # виправити ящики можна без зняття відмітки
+                assert not (await app.call("boxes", who=444, i=mine, n=9))[1]["ok"]                  # чужу точку — ні
+                assert not (await app.call("boxes", who=333, i=mine, n="багато"))[1]["ok"]
+                assert (await app.call("boxes", who=333, i=mine, n=5))[1]["run"]["stops"][mine]["status"]["boxes"] == 5
+                live = store.open_run(333)[1]["stops"]
+                marked = {w: sum(1 for x in live if x["status"] and x["status"]["by"] == w) for w in (333, 444)}
+                bx = {w: sum(x["status"]["boxes"] for x in live if x["status"] and x["status"]["by"] == w) for w in (333, 444)}
+                took = {w: round(sum(x["status"]["cash"] for x in live if x["status"] and x["status"]["by"] == w), 2) for w in (333, 444)}
+                assert marked[333] and marked[444] and bx[333] != bx[444]
+                d = (await app.call("state", who=333))[1]["day"]                                     # у звіті дня це видно одразу
+                assert (d["points"], d["boxes"], d["cash"]) == (marked[333], bx[333], took[333])
                 assert (await app.call("close", who=444))[1]["ok"]
                 assert daily.missing() == [444]                                                        # касу здав, а звіту дня ще немає
                 assert (await app.call("close", who=333))[1]["done"]["last"]
@@ -1614,7 +1545,9 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 assert [(rows[w]["points"], rows[w]["full_points"], rows[w]["share"], rows[w]["km_owner"]) for w in (333, 444)] == \
                     [(marked[333], marked[333], 1.0, 1), (marked[444], marked[444], 1.0, 0)]
                 assert [(rows[w]["boxes"], rows[w]["boxes_received"], rows[w]["src"], rows[w]["vehicle_ok"]) for w in (333, 444)] == \
-                    [(0, 2, "reys-part", None), (0, 0, "reys-part", None)]
+                    [(bx[333], 2, "reys-part", None), (bx[444], 0, "reys-part", None)]
+                assert [(rows[w]["cash"], rows[w]["cash_due"] >= rows[w]["cash"], rows[w]["debt_cash"] <= rows[w]["cash"]) for w in (333, 444)] == \
+                    [(took[333], True, True), (took[444], True, True)]                                 # рахунок кожному: зібрав грошей, з них боргів
                 for r in rows.values():
                     assert r["vehicle"] == "BB2222BB,AA1111AA" and r["km"] == 87 and r["test"] == 0 and r["hours_fact"] is not None
                     assert list(json.loads(r["km_detail"])) == ["BB2222BB", "AA1111AA"] and r["route"]
@@ -1627,9 +1560,9 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 assert j["ok"] and j["day"]["done"] and j["menu"]["sheets"] is not None
                 rows = {r["tg_id"]: r for r in daily.rows(run_id=1)}
                 r = rows[333]
-                assert (r["boxes"], r["full_boxes"], r["boxes_sent"], r["boxes_received"], r["src"]) == (7, 7, 1, 3, "reys")
+                assert (r["boxes"], r["full_boxes"], r["boxes_sent"], r["boxes_received"], r["src"]) == (bx[333], bx[333], 1, 3, "reys")
                 assert (r["vehicle_ok"], r["damage_vehicle"], r["damage_desc"]) == (0, "AA1111AA", "подряпина на бампері")
-                assert (rows[444]["boxes"], rows[444]["vehicle_ok"], rows[444]["src"]) == (0, None, "reys-part")
+                assert (rows[444]["boxes"], rows[444]["vehicle_ok"], rows[444]["src"]) == (bx[444], None, "reys-part")
                 ask = [m for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == 333]
                 assert len(ask) == 1 and "фото пошкодження" in ask[0].text
                 boss = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == ME]
@@ -1646,19 +1579,11 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 assert photos == [(333, "F1", "AA1111AA", "подряпина на бампері")]
                 assert [m.chat_id for m in app.tg.session.sent[before:] if isinstance(m, SendPhoto)] == [ME]
                 assert daily.photo_wait(333) is None                                                   # друге фото вже не ловимо
-                # обидва вписали однакові ящики — можливо, одні й ті самі двічі: власник це бачить (один раз)
-                before = len(app.tg.session.sent)
-                assert (await app.call("day", who=444, daily={"boxes": 7, "ok": True}))[1]["day"]["done"]
-                assert (await app.call("day", who=444, daily={"boxes": 7, "received": 1, "ok": True}))[1]["ok"]
-                same = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == ME]
-                assert len(same) == 1 and "однакові ящики: 7" in same[0] and "Другий, Перший" in same[0]
-                before = len(app.tg.session.sent)
-                assert (await app.call("day", who=444, daily={"boxes": 5, "ok": True}))[1]["day"]["done"]
-                assert not [m for m in app.tg.session.sent[before:] if isinstance(m, SendMessage)]
-                assert daily.missing() == [] and sum(r["boxes"] for r in daily.rows(run_id=1)) == 12   # 7 + 5: кожен своє
+                assert (await app.call("day", who=444, daily={"ok": True}))[1]["day"]["done"]
+                assert daily.missing() == [] and sum(r["boxes"] for r in daily.rows(run_id=1)) == bx[333] + bx[444]   # кожному своє
                 with store.db() as c:
                     ev = [(r["action"], r["tg_id"]) for r in c.execute("SELECT action, tg_id FROM reys_events WHERE action='day' ORDER BY id")]
-                assert ev == [("day", 333)] * 3 + [("day", 444)] * 3                                       # кожне збереження — в журналі
+                assert ev == [("day", 333)] * 3 + [("day", 444)]                                       # кожне збереження — в журналі
                 # прапорець увімкнено: рядки йдуть у старий звіт; змінився — іде ще раз із позначкою, а не додається
                 os.environ["REYS_TO_REPORTS"] = "1"
                 await app.call("assign", id="1c:" + OTHER, to=333)
@@ -1667,11 +1592,12 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 await mark_all(app, 333)
                 assert (await app.call("close", who=333))[1]["ok"]
                 await daily.drain()
-                assert [(r["run_id"], r["boxes"], "amend" in r) for r in sent_rows] == [(1, 0, False), (2, 7, False)]   # числа дня — на останньому рядку
+                assert [(r["run_id"], r["boxes"], r["boxes_sent"], "amend" in r) for r in sent_rows] == \
+                    [(1, bx[333], 0, False), (2, daily.rows(run_id=2)[0]["boxes"], 2, False)]            # ящики — у своєму рейсі, пошта дня — на останньому рядку
                 assert [(r["sent"], r["sent_mode"]) for r in daily.rows(run_id=2)] == [(1, "written")]
-                assert (await app.call("day", who=333, daily=dict(full, boxes="9")))[1]["ok"]
+                assert (await app.call("day", who=333, daily=dict(full, sent="5")))[1]["ok"]
                 await daily.drain()
-                assert [(r["run_id"], r["boxes"], r.get("amend")) for r in sent_rows[2:]] == [(2, 9, "day")]
+                assert [(r["run_id"], r["boxes_sent"], r.get("amend")) for r in sent_rows[2:]] == [(2, 5, "day")]
                 await daily.push_day(333)
                 assert len(sent_rows) == 3                                                             # нічого не змінилось — вдруге не шлемо
                 # власник пробує сам: пробний рейс у старий звіт і далі бота не йде ніколи
@@ -1681,7 +1607,7 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 await mark_all(app, ME)
                 assert (await app.call("close"))[1]["ok"]
                 await daily.drain()
-                assert [(r["test"], r["boxes"]) for r in daily.rows(run_id=3)] == [(1, 1)] and len(sent_rows) == 3
+                assert [r["test"] for r in daily.rows(run_id=3)] == [1] and len(sent_rows) == 3
                 shot = Message(message_id=7002, date=dt.datetime.now(), chat=Chat(id=ME, type="private"),
                                from_user=app.tg.user(ME), photo=[PhotoSize(file_id="F2", file_unique_id="u2", width=9, height=9)])
                 await app.tg.dp.feed_update(app.tg.bot, Update(update_id=7002, message=shot))
@@ -1801,8 +1727,9 @@ def test_day_report_is_one_for_the_day_across_two_firms():
                 return [{"Ref_Key": BK, "Number": "б0008056", "Date": "2026-11-26T13:30:00"}] if web.onec.firm() == "bk" else await pk_sheets(day)
             handlers.list_sheets = sheets
             web.SHEETS.clear()
-            day_rows = lambda: [(r["src"], r["boxes"], r["boxes_sent"], r["boxes_received"], r["vehicle_ok"], r["km"])    # noqa: E731
+            day_rows = lambda: [(r["src"], r["boxes_sent"], r["boxes_received"], r["vehicle_ok"], r["km"])    # noqa: E731
                                 for r in sorted(daily.rows(day=handlers.today()), key=lambda r: r["run_id"])]
+            boxes = lambda: [r["boxes"] for r in sorted(daily.rows(day=handlers.today()), key=lambda r: r["run_id"])]      # noqa: E731
             try:
                 await app.call("assign", id="1c:" + SHEET, to=333)
                 await app.call("assign", id="1c:" + OTHER, to=333)
@@ -1816,26 +1743,29 @@ def test_day_report_is_one_for_the_day_across_two_firms():
                 await mark_all(app, 333)
                 assert (await app.call("close", who=333))[1]["ok"]                                     # Проф: каса без анкети
                 await daily.drain()
-                assert day_rows() == [("reys-part", 0, 1, 2, None, 60)]
+                assert day_rows() == [("reys-part", 1, 2, None, 60)]
+                b1 = boxes()[0]
+                assert b1 > 0 and (await app.call("state", who=333, f="bk"))[1]["day"]["boxes"] == b1   # ящики Профа вже у звіті дня
                 for st in (await app.call("state", who=333, f="bk"))[1]["run"]["stops"]:
                     if st["where"] == "route" and not st["status"]:
-                        await app.call("all" if st["due"] > 0 else "given", who=333, f="bk", i=st["i"])
+                        await app.call("all" if st["due"] > 0 else "given", who=333, f="bk", i=st["i"], boxes=4)
                 assert (await app.call("close", who=333, f="bk"))[1]["ok"]
                 await daily.drain()
-                assert day_rows() == [("reys-part", 0, 0, 0, None, None), ("reys-part", 0, 1, 2, None, 60)]   # пробіг дня — один раз
-                # обидві каси здано — тепер ящики за день: і Профа, і Белки разом
-                j = (await app.call("day", who=333, daily={"boxes": 20, "sent": 1, "received": 2, "ok": True}))[1]
-                assert j["ok"] and j["day"]["done"] and j["day"]["cars"] == ["AA1111AA"]
-                assert day_rows() == [("reys-part", 0, 0, 0, None, None), ("reys", 20, 1, 2, 1, 60)]
-                # третій рейс того ж дня: нічого вдруге не питаємо, числа дня переходять на останній рядок
+                assert day_rows() == [("reys-part", 0, 0, None, None), ("reys-part", 1, 2, None, 60)]   # пошта й пробіг дня — один раз
+                b2 = boxes()[1]
+                assert b2 > 0 and b2 % 4 == 0 and boxes() == [b1, b2]                                   # ящики лишаються у своєму рейсі
+                # обидві каси здано — у звіті дня ящики Профа й Белки вже складено; лишилось сказати про авто
+                j = (await app.call("day", who=333, daily={"sent": 1, "received": 2, "ok": True}))[1]
+                assert j["ok"] and j["day"]["done"] and j["day"]["cars"] == ["AA1111AA"] and j["day"]["boxes"] == b1 + b2
+                assert day_rows() == [("reys-part", 0, 0, None, None), ("reys", 1, 2, 1, 60)]
+                # третій рейс того ж дня: нічого вдруге не питаємо, пошта й авто переходять на останній рядок
                 j3 = (await app.call("start", who=333, id="1c:" + OTHER))[1]
-                assert j3["run"]["vehicles"] == ["AA1111AA"] and j3["day"]["boxes"] == 20
+                assert j3["run"]["vehicles"] == ["AA1111AA"] and j3["day"]["boxes"] == b1 + b2
                 await mark_all(app, 333)
                 assert (await app.call("close", who=333))[1]["ok"]
                 await daily.drain()
-                assert day_rows() == [("reys-part", 0, 0, 0, None, None)] * 2 + [("reys", 20, 1, 2, 1, 60)]
-                assert (await app.call("day", who=333, daily={"boxes": 26, "sent": 1, "received": 2, "ok": True}))[1]["ok"]
-                assert sum(r["boxes"] for r in daily.rows(day=handlers.today())) == 26       # ящики дня — рівно вписане
+                assert day_rows() == [("reys-part", 0, 0, None, None)] * 2 + [("reys", 1, 2, 1, 60)]
+                assert boxes()[:2] == [b1, b2] and sum(boxes()) == (await app.call("state", who=333))[1]["day"]["boxes"]
             finally:
                 handlers.list_sheets = pk_sheets
                 os.environ.pop("REYS_1C_URL_BK", None)

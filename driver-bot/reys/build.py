@@ -105,6 +105,8 @@ def build_run(sheet, invoices, names, agents, orders, day: date = None):
             stops.append({"key": key, "name": title, "addr": addr, "sheet_debt": 0.0,
                           "inv": [], "debts": None, "manager": "", "status": None, "probs": []})
         st = stops[index[key]]
+        if (row.get("КоличествоЯщиков") or 0) > 0:      # склад вписав ящики в путівку — водієві лишиться підтвердити
+            st["boxes_plan"] = (st.get("boxes_plan") or 0) + row["КоличествоЯщиков"]
         if row["Документ_Key"] == ZERO:
             st["sheet_debt"] = round(st["sheet_debt"] + row["Долг"], 2)
             continue

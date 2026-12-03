@@ -1,10 +1,10 @@
 """«Звіт за день» у рейсі. Власник 02.12: звіт відв'язано від каси — це окрема кнопка, яка працює до кінця дня.
-У ній ящики за день (усі, які розвіз, і Профа, і Белки), пошта (відправив, отримав) і стан авто; дописувати можна.
-Кожен пише своє: ящики й пошта навпіл не діляться, точки — ті, які відмітив сам. Авто вибирає на старті;
-точки, штуки й кілометри рахуються самі.
+Власник 03.12: точки, ящики, штуки й гроші рахуються самі — тому, хто відмітив точку (ящики він ставить на самій
+точці); у звіті людина вписує лише пошту (відправив, отримав) і стан авто. Дописувати можна. Авто — на старті;
+кілометри рахуються самі.
 
 Відповіді людини за день лежать у reys_day. У reys_daily — рядок на кожну людину й рейс (пишеться, коли вона здає
-свою касу); числа дня кладуться на останній за день рядок людини, решта її рядків дня — без ящиків і пошти.
+свою касу): ящики, точки й гроші — у рядку свого рейсу; пошта, стан авто й пробіг дня — на останньому за день рядку.
 
 Поки йде звірка зі старим звітом, зарплату це не зачіпає. У таблицю старого звіту рядок піде лише з прапорцем
 REYS_TO_REPORTS=1 — функцією, яку дає сам бот."""
@@ -29,7 +29,7 @@ REAL = "Document_РеализацияТоваровУслуг"
 FIELDS = ("run_id", "tg_id", "day", "sheet_ref", "route", "vehicle", "boxes", "points", "pieces", "boxes_received",
           "boxes_sent", "vehicle_ok", "damage_vehicle", "damage_desc", "damage_photo", "hours_fact", "km", "km_detail",
           "share", "km_owner", "full_boxes", "full_points", "full_pieces", "started_at", "closed_at", "test", "src",
-          "sent", "sent_mode", "vehicle_log", "ts")
+          "sent", "sent_mode", "vehicle_log", "ts", "cash", "cash_due", "debt_cash", "debt_due")
 
 
 def enabled() -> bool:
@@ -46,7 +46,7 @@ def init():
             hours_fact REAL, km REAL, km_detail TEXT, share REAL, km_owner INTEGER,
             full_boxes REAL, full_points REAL, full_pieces REAL, started_at TEXT, closed_at TEXT,
             test INTEGER DEFAULT 0, src TEXT DEFAULT 'reys', sent INTEGER DEFAULT 0, sent_mode TEXT, vehicle_log TEXT, ts TEXT,
-            sent_sig TEXT, UNIQUE(run_id, tg_id));
+            sent_sig TEXT, cash REAL, cash_due REAL, debt_cash REAL, debt_due REAL, UNIQUE(run_id, tg_id));
         CREATE TABLE IF NOT EXISTS reys_day(
             tg_id INTEGER NOT NULL, day TEXT NOT NULL, boxes INTEGER, sent INTEGER, received INTEGER, ok INTEGER,
             damage_vehicle TEXT, damage_desc TEXT, damage_photo TEXT, test INTEGER DEFAULT 0, ts TEXT,
@@ -57,6 +57,9 @@ def init():
         for col in ("sent_mode", "vehicle_log"):
             if col not in have:
                 c.execute(f"ALTER TABLE reys_daily ADD COLUMN {col} TEXT")
+        for col in ("cash", "cash_due", "debt_cash", "debt_due"):     # рахунок водієві: зібрав грошей, з них боргів, і скільки треба було
+            if col not in have:
+                c.execute(f"ALTER TABLE reys_daily ADD COLUMN {col} REAL")
         if "sent_sig" not in have:   # що саме пішло у старий звіт востаннє: рядок змінився — іде ще раз, із позначкою amend
             c.execute("ALTER TABLE reys_daily ADD COLUMN sent_sig TEXT")
 
@@ -192,7 +195,7 @@ def day_view(tg_id, cars=None, pair=False):
     return {"boxes": r.get("boxes"), "sent": r.get("sent"), "received": r.get("received"),
             "ok": None if r.get("ok") is None else bool(r["ok"]), "car": r.get("damage_vehicle") or "",
             "desc": r.get("damage_desc") or "", "cars": cars, "pair": bool(pair),
-            "done": r.get("boxes") is not None and r.get("ok") is not None}
+            "done": r.get("ok") is not None}
 
 
 def day_save(tg_id, d, test=False, cars=None):
@@ -203,7 +206,7 @@ def day_save(tg_id, d, test=False, cars=None):
     cars = cars_today(tg_id) if cars is None else cars
     was = day_get(tg_id) or {}
     num = lambda k, name: None if d.get(k) in (None, "") else _count(d.get(k), name, 3000)      # noqa: E731
-    rec = {"boxes": num("boxes", "Ящики"), "sent": num("sent", "Відправив"), "received": num("received", "Отримав"),
+    rec = {"boxes": None, "sent": num("sent", "Відправив"), "received": num("received", "Отримав"),      # ящики — з точок, тут їх не пишуть
            "ok": None, "damage_vehicle": "", "damage_desc": ""}
     if d.get("ok") is True:
         rec["ok"] = 1
@@ -238,14 +241,14 @@ def apply_day(tg_id, day=None):
             "closed_at, run_id", (tg_id, day))]                     # справжні рейси — останніми: числа йдуть у справжній
         if not mine:
             return
-        c.execute(f"UPDATE reys_daily SET boxes=0, full_boxes=0, boxes_sent=0, boxes_received=0, vehicle_ok=NULL, "
+        c.execute(f"UPDATE reys_daily SET boxes_sent=0, boxes_received=0, vehicle_ok=NULL, "
                   f"damage_vehicle='', damage_desc='', damage_photo=NULL, src='reys-part' WHERE tg_id=? AND run_id IN "
                   f"({','.join('?' * len(mine))})", (tg_id, *mine))
         if r:
-            c.execute("UPDATE reys_daily SET boxes=?, full_boxes=?, boxes_sent=?, boxes_received=?, vehicle_ok=?, damage_vehicle=?, "
+            c.execute("UPDATE reys_daily SET boxes_sent=?, boxes_received=?, vehicle_ok=?, damage_vehicle=?, "
                       "damage_desc=?, damage_photo=?, src=? WHERE tg_id=? AND run_id=?",
-                      (r["boxes"] or 0, r["boxes"] or 0, r["sent"] or 0, r["received"] or 0, r["ok"], r["damage_vehicle"] or "",
-                       r["damage_desc"] or "", r["damage_photo"], "reys" if r["boxes"] is not None and r["ok"] is not None else "reys-part",
+                      (r["sent"] or 0, r["received"] or 0, r["ok"], r["damage_vehicle"] or "",
+                       r["damage_desc"] or "", r["damage_photo"], "reys" if r["ok"] is not None else "reys-part",
                        tg_id, mine[-1]))
 
 
@@ -255,7 +258,7 @@ def missing(day=None):
     with store.db() as c:
         rode = {r["tg_id"] for r in c.execute("SELECT DISTINCT tg_id FROM reys_daily WHERE substr(closed_at, 1, 10)=? "
                                               "AND COALESCE(test, 0)=0", (day,))}
-        done = {r["tg_id"] for r in c.execute("SELECT tg_id FROM reys_day WHERE day=? AND boxes IS NOT NULL AND ok IS NOT NULL", (day,))}
+        done = {r["tg_id"] for r in c.execute("SELECT tg_id FROM reys_day WHERE day=? AND ok IS NOT NULL", (day,))}
     return sorted(rode - done)
 
 
@@ -269,18 +272,22 @@ def write_row(run_id, run, tg_id, team, last, test):
         hours = round((datetime.fromisoformat(closed) - datetime.fromisoformat(started)).total_seconds() / 3600, 1)
     except (TypeError, ValueError):
         hours = None
-    points = engine.points(run, tg_id, team)                      # з погодженим зарахуванням: навпіл — 0,5, віддав — 0
+    t = engine.tally(run, tg_id, team)                            # точки, ящики й гроші — того, хто відмітив точку
+    points = t["points"]
     route = "Навчальний рейс" if run.get("demo") else (run.get("title") or f"Путівка {run.get('sheet_no', '')}".strip())
     row = dict(run_id=run_id, tg_id=tg_id, day=run.get("day", ""), sheet_ref=run.get("sheet_ref", ""), route=route,
-               vehicle=",".join(run.get("vehicles") or []), boxes=0, points=points, pieces=None, boxes_received=0, boxes_sent=0,
+               vehicle=",".join(run.get("vehicles") or []), boxes=t["boxes"], points=points, pieces=None, boxes_received=0, boxes_sent=0,
                vehicle_ok=None, damage_vehicle="", damage_desc="", damage_photo=None, hours_fact=hours, km=None, km_detail=None,
-               share=1.0, km_owner=1 if team and tg_id == team[0] else 0, full_boxes=0, full_points=points, full_pieces=None,
+               share=1.0, km_owner=1 if team and tg_id == team[0] else 0, full_boxes=t["boxes"], full_points=points, full_pieces=None,
+               cash=t["cash"], cash_due=t["cash_due"], debt_cash=t["debt_cash"], debt_due=t["debt_due"],
                started_at=started, closed_at=closed, test=1 if test else 0, src="reys-part", sent=0, sent_mode=None,
                vehicle_log=json.dumps(run.get("vehicle_log") or [], ensure_ascii=False), ts=closed)
     with store.db() as c:
         if c.execute("SELECT 1 FROM reys_daily WHERE run_id=? AND tg_id=?", (run_id, tg_id)).fetchone():
-            c.execute("UPDATE reys_daily SET points=?, full_points=?, hours_fact=?, closed_at=?, vehicle=?, vehicle_log=?, ts=? "
-                      "WHERE run_id=? AND tg_id=?", (points, points, hours, closed, row["vehicle"], row["vehicle_log"], closed, run_id, tg_id))
+            c.execute("UPDATE reys_daily SET points=?, full_points=?, boxes=?, full_boxes=?, cash=?, cash_due=?, debt_cash=?, debt_due=?, "
+                      "hours_fact=?, closed_at=?, vehicle=?, vehicle_log=?, ts=? WHERE run_id=? AND tg_id=?",
+                      (points, points, t["boxes"], t["boxes"], t["cash"], t["cash_due"], t["debt_cash"], t["debt_due"], hours, closed,
+                       row["vehicle"], row["vehicle_log"], closed, run_id, tg_id))
         else:
             c.execute(f"INSERT INTO reys_daily({', '.join(FIELDS)}) VALUES({', '.join('?' * len(FIELDS))})",
                       tuple(row[f] for f in FIELDS))
@@ -288,13 +295,13 @@ def write_row(run_id, run, tg_id, team, last, test):
     return row
 
 
-def repoint(run_id, run, team):
-    """Точку погодили з напарником уже після здачі каси: точки в рядках рейсу перераховуються."""
+def recount(run_id, run, team):
+    """Ящики на точці виправили вже після здачі каси: числа в рядках рейсу перераховуються."""
     with store.db() as c:
         for r in c.execute("SELECT tg_id FROM reys_daily WHERE run_id=?", (run_id,)).fetchall():
-            pts = engine.points(run, r["tg_id"], team)
-            c.execute("UPDATE reys_daily SET points=?, full_points=?, ts=? WHERE run_id=? AND tg_id=?",
-                      (pts, pts, store.now(), run_id, r["tg_id"]))
+            t = engine.tally(run, r["tg_id"], team)
+            c.execute("UPDATE reys_daily SET points=?, full_points=?, boxes=?, full_boxes=?, ts=? WHERE run_id=? AND tg_id=?",
+                      (t["points"], t["points"], t["boxes"], t["boxes"], store.now(), run_id, r["tg_id"]))
 
 
 def has_row(run_id, tg_id) -> bool:
@@ -314,24 +321,21 @@ def rows(day=None, run_id=None, with_test=False):
         return [dict(r) for r in got]
 
 
-async def pieces(run, weight=None):
+async def pieces(run):
     """Скільки штук товару доставлено: кількість із накладних, що їхали й лишились у клієнта,
-    мінус те, чого не вистачило або від чого клієнт відмовився. None — 1С не відповіла.
-    weight(точка) → частка, зарахована людині (1, 0.5, 0): штуки точки йдуть за тим самим зарахуванням, що й сама точка."""
-    refs, per = set(), []
+    мінус те, чого не вистачило або від чого клієнт відмовився. None — 1С не відповіла."""
+    refs, minus = set(), 0.0
     for s in run["stops"]:
         st = s.get("status")
-        w = (weight(s) if weight else 1.0) if st else 0.0
-        if not st or not w or st.get("kind") == "back" or s["key"].startswith("demo"):
+        if not st or st.get("kind") == "back" or s["key"].startswith("demo"):
             continue
-        mine = {i["ref"] for i in engine.riding(s)}
-        refs |= mine
-        per.append((mine, sum(p.get("qty") or 0 for p in s.get("probs", []) if p["kind"] in ("miss", "refuse")), w))
+        refs |= {i["ref"] for i in engine.riding(s)}
+        minus += sum(p.get("qty") or 0 for p in s.get("probs", []) if p["kind"] in ("miss", "refuse"))
     if not refs or not onec.configured():
         return None
     docs = await onec.by_keys(REAL, refs, "Ref_Key,Товары", n=8)   # накладні з рядками важкі: по 30 1С обрізає відповідь
-    qty = {d.get("Ref_Key"): sum(x.get("Количество") or 0 for x in d.get("Товары") or []) for d in docs}
-    return max(0.0, round(sum(w * (sum(qty.get(r, 0) for r in mine) - minus) for mine, minus, w in per), 2))
+    total = sum(x.get("Количество") or 0 for d in docs for x in d.get("Товары") or [])
+    return max(0.0, round(total - minus, 2))
 
 
 async def _call(fn, *a):
@@ -339,12 +343,15 @@ async def _call(fn, *a):
     return await out if inspect.isawaitable(out) else out
 
 
-async def enrich(run_id, run, tg_id, team=None):
+async def enrich(run_id, run, tg_id):
     """Після здачі каси, вже без водія: штуки з 1С (з точок, які відмітила ця людина), кілометри з GPS, і — якщо
     ввімкнено — запис у старий звіт. Пробіг дня стоїть на останньому за день рядку людини: в ранішому він був би неповним."""
-    team, closer = team or [tg_id], engine.final_by(run)
+    mine = dict(run, stops=[s for s in run["stops"] if s.get("status") and s["status"].get("h") and
+                            s["status"].get("by") == tg_id])
+    if not any(h.get("by") != tg_id for h in run.get("handovers") or []):
+        mine = run                                                 # здавав один — усі точки рейсу його
     try:
-        n = await pieces(run, lambda s: engine.share(s, tg_id, team, closer))
+        n = await pieces(mine)
     except Exception as e:                                         # 1С мовчить — звіт лишається без штук
         log.warning("reys: штуки з 1С не взято: %s", e)
         n = None
@@ -368,7 +375,7 @@ async def enrich(run_id, run, tg_id, team=None):
 
 
 SIG = ("boxes", "points", "pieces", "boxes_received", "boxes_sent", "vehicle_ok", "damage_vehicle", "damage_desc",
-       "damage_photo", "hours_fact", "km", "vehicle", "closed_at", "src")
+       "damage_photo", "hours_fact", "km", "vehicle", "closed_at", "src", "cash", "debt_cash")
 
 
 async def push_day(tg_id, day=None):
@@ -406,8 +413,8 @@ def start_push(tg_id):
     return task
 
 
-def start_enrich(run_id, run, tg_id, team=None):
-    task = asyncio.get_running_loop().create_task(enrich(run_id, run, tg_id, team))
+def start_enrich(run_id, run, tg_id):
+    task = asyncio.get_running_loop().create_task(enrich(run_id, run, tg_id))
     TASKS.add(task)
     task.add_done_callback(TASKS.discard)
     return task

@@ -79,7 +79,7 @@ def stop_view(st, i, people, day=None):
         "old": sorted({dm(x.get("date", "")) for x in ride if x["ref"] in stale}),      # дати старих накладних — для плашки в списку
         "tails": sorted({tail.label(x) for x in ride if x.get("tail")}),      # звідки накладна, якої не було в путівці
         "after": round(sum(x["sum"] for x in ride), 2) if e.has_cuts(st) else None,   # «після повернення»
-        "wait": wait,
+        "wait": wait, "carries": e.carries(st), "boxes": e.box_default(st),      # ящики на точку: скільки ставимо, якщо не міняв
         "debts": [{"name": _debt_name(d), "sum": d["sum"], "mgr": e.clean(d.get("manager", "")),
                    "who": mgr_view(d.get("manager", ""), people)["short"] if many else ""}
                   for d in sorted(e.debts(st), key=lambda d: d.get("date", ""))],
@@ -90,7 +90,7 @@ def stop_view(st, i, people, day=None):
         "probs": [{"text": e.prob_txt(p), "cut": p["cut"]}
                   for p in st["probs"]],
         "status": None if not s else {
-            "kind": s["kind"], "text": s["text"], "cash": s["cash"], "reason": s.get("reason", ""),
+            "kind": s["kind"], "text": s["text"], "cash": s["cash"], "reason": s.get("reason", ""), "boxes": s.get("boxes") or 0,
             "alloc": [{"no": a["no"], "paid": a["paid"], "of": a["of"]} for a in s["alloc"] if a["paid"] > 0]},
     }
 
@@ -106,10 +106,6 @@ def run_view(run, uid=None, crew=None):
             by = st["status"].get("by")
             sv["status"].update(handed=e.handed(st), mine=by == uid if uid else True,
                                 by=(who.get(by) or "") if who and by != uid else "")
-            c = st["status"].get("credit") if who else None     # кому зараховано точку: просили «навпіл» чи «віддати»
-            if c and (by == uid or c.get("to") == uid):
-                sv["status"]["credit"] = {"mode": c.get("mode"), "ok": bool(c.get("ok")), "to_me": c.get("to") == uid,
-                                          "who": who.get(by if c.get("to") == uid else c.get("to")) or "напарник"}
     left = round(sum(s["due"] for s in stops if s["where"] == "route" and not s["status"]), 2)
     order = [s["i"] for s in stops if s["where"] == "route"]
     title = "Демо-рейс" if run.get("demo") else (run.get("title") or f"Рейс {dm(run['day'])}")

@@ -147,7 +147,7 @@ def allocate(st, amount: float):
 
 def _stamp(st, tg_id, **kw):
     st["status"] = {"ts": datetime.now().isoformat(timespec="seconds"), "by": tg_id,
-                    "due": due(st), "cash": 0.0, "alloc": [], **kw}
+                    "due": due(st), "debt": debt_due(st), "cash": 0.0, "alloc": [], **kw}
 
 
 def pay(st, tg_id, picked, note="забрав"):
@@ -318,18 +318,12 @@ def my_totals(run, uid, team):
     return t
 
 
-# ---------- кому зарахувати точку (власник 03.12) ----------
-# «Кожен водій повинен погоджувати точку з іншим водієм — навпіл чи віддає іншому». Точка за замовчуванням — того, хто
-# її відмітив. Він може запропонувати напарникові «навпіл» або «віддати»; це діє лише після згоди напарника.
-# Гроші цим не рухаються: каса лишається в того, хто її взяв. Зарахування йде в точки й штуки звіту за день.
+# ---------- рахунок кожному водієві (власник 03.12) ----------
+# «Той, хто взяв цю точку, здав цю точку, — на того вона і лягає: штуки, гроші і так далі». Без «навпіл»: усе, що
+# зроблено на точці, зараховується тому, хто її відмітив. Власникові потрібен рахунок по кожному водієві — скільки
+# точок, скільки ящиків заніс, скільки грошей і скільки боргів зібрав, — щоб далі будувати на цьому показники.
 
-CREDIT = {"half": 0.5, "give": 0.0}      # яка частка точки лишається тому, хто її відмітив
-
-
-def agreed(st):
-    """Погоджене зарахування точки або None (не просили чи напарник ще не погодив)."""
-    c = (st.get("status") or {}).get("credit")
-    return c if c and c.get("ok") and c.get("mode") in CREDIT else None
+BOX_MAX = 200
 
 
 def final_by(run):
@@ -338,22 +332,54 @@ def final_by(run):
     return hs[-1].get("by") if hs and hs[-1].get("last") else None
 
 
-def share(st, uid, team, closer=None) -> float:
-    """Яка частка точки зарахована цій людині: 1, 0.5 або 0."""
-    s = st.get("status")
-    if not s:
-        return 0.0
-    c = agreed(st)
-    if s.get("by") == uid:
-        return CREDIT[c["mode"]] if c else 1.0
-    if c and c.get("to") == uid:
-        return 1.0 - CREDIT[c["mode"]]
-    return 1.0 if s.get("by") not in team and closer == uid else 0.0
+def carries(st) -> bool:
+    """На точку сьогодні їде товар (є що заносити) — тоді на ній питаємо ящики."""
+    return bool(riding(st))
 
 
-def points(run, uid, team) -> float:
+def box_default(st) -> int:
+    """Скільки ящиків ставимо, якщо водій не міняв: число з путівки 1С, коли склад його заповнив, інакше один."""
+    if not carries(st):
+        return 0
+    plan = int(round(st.get("boxes_plan") or 0))
+    return plan if 0 < plan <= BOX_MAX else 1
+
+
+def set_boxes(st, n=None):
+    """Ящики, занесені на точку. Товар не залишив або нічого не віз — нуль. Кидає ValueError з текстом для водія."""
+    s = st["status"]
+    if not carries(st) or s.get("kind") == "back":
+        s["boxes"] = 0
+        return 0
+    if n in (None, ""):
+        n = box_default(st)
+    try:
+        n = int(str(n).strip())
+    except (TypeError, ValueError):
+        raise ValueError("Ящики: потрібне число") from None
+    if not 0 <= n <= BOX_MAX:
+        raise ValueError(f"Ящики: число від 0 до {BOX_MAX}")
+    s["boxes"] = n
+    return n
+
+
+def tally(run, uid, team):
+    """Що зараховано людині в цьому рейсі: точки, ящики, зібрані гроші й окремо борги (скільки треба було і скільки взяв).
+    Точка — того, хто її відмітив; відмітки не з екіпажу — тому, хто здав останню касу."""
     closer = final_by(run)
-    return round(sum(share(st, uid, team, closer) for st in run["stops"]), 2)
+    t = {"points": 0, "boxes": 0, "cash": 0.0, "cash_due": 0.0, "debt_cash": 0.0, "debt_due": 0.0}
+    for st in run["stops"]:
+        s = st.get("status")
+        if not s or not (s.get("by") == uid or (s.get("by") not in team and closer == uid)):
+            continue
+        old = [a for a in s.get("alloc") or [] if a.get("old")]
+        t["points"] += 1
+        t["boxes"] += s["boxes"] if "boxes" in s else (0 if s.get("kind") == "back" else box_default(st))
+        t["cash"] += s.get("cash") or 0
+        t["cash_due"] += s.get("due") or 0
+        t["debt_cash"] += sum(a.get("paid") or 0 for a in old)
+        t["debt_due"] += s["debt"] if "debt" in s else sum(a.get("of") or 0 for a in old)
+    return {k: round(v, 2) for k, v in t.items()}
 
 
 def clean(name) -> str:
