@@ -619,7 +619,8 @@ function dayTxt(d){            // що вже вписано у звіт за д
   if (d.ok != null) bits.push(d.ok ? "авто в порядку" : "авто: пошкодження");
   return bits.join(" · ");
 }
-function dayMiss(d){ return d.ok == null ? "стан авто ще не вказано" : ""; }
+const HAND = {bk:"Белки", pk:"Профа"};
+function dayMiss(d){ return (d.manual || []).length && d.hand == null ? "ящики " + (HAND[d.manual[0]] || "") + " ще не вписано" : d.ok == null ? "стан авто ще не вказано" : ""; }
 function dayHtml(){            // власник 02.12: звіт за день — окрема кнопка, працює до кінця дня: ящики (Проф і Белка), пошта, авто
   const d = S.cfg.daily && S.rep;
   if (!d) return "";
@@ -723,9 +724,10 @@ function vCard(){
   const r = S.run, st = stop(), pos = r.order.indexOf(st.i);
   let h = pos >= 0 ? `<div class="u-sub">Точка ${pos + 1} з ${r.order.length}</div><div class="u-pbar blu pos"><i style="width:${100 * (pos + 1) / r.order.length}%"></i></div>` : `<div class="u-sub">Борг без доставки</div>`;
   const ss = st.status;       // угорі — головне про точку: скільки зібрати, а після відмітки — що вийшло
-  if (ss && ss.cash > 0) h += `<div class="u-big u-grn">${money(ss.cash)}</div><div class="u-mut">✅ забрав${ss.cash < st.due - 0.005 ? " з " + money(st.due) : ""}</div>`;
-  else if (ss && st.due > 0 && ss.kind !== "given") h += `<div class="u-big u-red">${money(st.due)}</div><div class="u-mut">🚫 не забрав · ${esc(ss.text)}</div>`;
-  else if (st.free && st.due <= 0 || ss) h += `<div class="u-big u-org">Без оплати</div><div class="u-mut">${st.free ? "так написав менеджер" : esc(ss.text)}</div>`;
+  const bxs = ss && st.carries && ss.kind !== "back" ? ` · 📦 заніс ${ss.boxes} ${plural(ss.boxes, "ящик", "ящики", "ящиків")}` : "";      // скільки відніс — видно одразу
+  if (ss && ss.cash > 0) h += `<div class="u-big u-grn">${money(ss.cash)}</div><div class="u-mut">✅ забрав${ss.cash < st.due - 0.005 ? " з " + money(st.due) : ""}${bxs}</div>`;
+  else if (ss && st.due > 0 && ss.kind !== "given") h += `<div class="u-big u-red">${money(st.due)}</div><div class="u-mut">🚫 не забрав · ${esc(ss.text)}${bxs}</div>`;
+  else if (st.free && st.due <= 0 || ss) h += `<div class="u-big u-org">Без оплати</div><div class="u-mut">${st.free && !ss ? "так написав менеджер" : esc(ss ? ss.text : "")}${bxs}</div>`;
   else h += `<div class="u-big">${money(st.due)}</div><div class="u-mut">💰 до збору${st.credit ? ` · мінус забране ${money(st.credit)}` : ""}</div>`;
   h += `<div class="u-card"><b class="u-ttl">📍 ${esc(st.name.toUpperCase())}</b>${st.addr ? `<div>${esc(st.addr)}</div>` : ""}
     ${st.comments.map(c => `<div>💬 «${esc(c)}»</div>`).join("")}
@@ -990,12 +992,13 @@ function parcelsHtml(){        // місце під наступний етап:
 }
 function vDay(){               // власник 02.12: окремо від каси й до кінця дня. Кожен пише своє; можна дописувати
   const p = S.rep || {};
-  if (!S.day) S.day = {sent: p.sent == null ? "" : String(p.sent), received: p.received == null ? "" : String(p.received), ok: p.ok == null ? null : p.ok, car: p.car || "", desc: p.desc || ""};
+  if (!S.day) S.day = {boxes: p.hand == null ? "" : String(p.hand), sent: p.sent == null ? "" : String(p.sent), received: p.received == null ? "" : String(p.received), ok: p.ok == null ? null : p.ok, car: p.car || "", desc: p.desc || ""};
   const d = S.day, cars = p.cars || [];
   let h = `<div class="u-h2">📋 Звіт за день</div><div class="u-mut">Впиши пошту й стан авто. Можна дописувати до кінця дня.</div>
     <div class="u-card"><b class="u-ttl">Рахується само — з твоїх точок</b>
       <div class="u-tiles"><div class="u-tile"><span class="l">📍 Точок</span><span class="v">${p.points || 0}</span></div><div class="u-tile"><span class="l">📦 Ящиків</span><span class="v">${p.boxes || 0}</span></div></div>
       <div class="u-kv"><span>💵 Зібрав грошей</span><b>${money(p.cash || 0)}</b></div>${p.debt_cash ? `<div class="u-kv"><span class="u-mut">з них боргів</span><b>${money(p.debt_cash)}</b></div>` : ""}</div>
+    ${(p.manual || []).length ? `<div class="u-card" id="c-boxes"><b class="u-ttl">📦 Ящики ${HAND[p.manual[0]] || ""} — впиши сам</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div><div class="u-sub">Тут на точках ящики поки не рахуються.</div></div>` : ""}
     <div class="u-card"><b class="u-ttl">${NP} Пошта</b><div class="u-tiles">
       <div><div class="u-sub">📤 Відправив</div><div class="u-inp"><div class="box"><input id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div></div></div>
       <div><div class="u-sub">📥 Отримав</div><div class="u-inp"><div class="box"><input id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div></div></div>
@@ -1077,7 +1080,7 @@ function render(keep){
   const [html, dock] = V[S.scr]();
   // власник 30.11: «мої клацання нікуди ні на що не впливають» — на пробному й навчальному рейсі це видно на кожному екрані
   const trial = S.scr === "done" ? S.done && S.done.trial : S.run && S.run.trial && !["menu", "shut", "rating", "pair", "day"].includes(S.scr);
-  $("main").innerHTML = (trial ? `<div class="u-modbar">🧪 Пробно — нікуди не піде: ні складу, ні касиру, ні у звіти</div>` : "") + html;
+  $("main").innerHTML = (trial ? `<div class="u-modbar">🧪 Пробно — нікуди не піде</div>` : "") + html;
   drawDock(dock);
   window.scrollTo(0, y);
   if (focus) { const i = $("sum"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -1184,7 +1187,7 @@ const A = {
   saveday: async () => {
     if (dayStop()) return;
     const d = S.day;
-    if (await api("day", {daily:{sent:d.sent, received:d.received, ok:d.ok, car:d.car, desc:d.desc}})) {
+    if (await api("day", {daily:{boxes:d.boxes, sent:d.sent, received:d.received, ok:d.ok, car:d.car, desc:d.desc}})) {
       buzz("success"); toast("Записано"); A.undayrep(); } else render(true);
   },
   vehtoggle: d => { S.veh = S.veh.includes(d.c) ? S.veh.filter(x => x !== d.c) : S.veh.concat(d.c); render(true); },

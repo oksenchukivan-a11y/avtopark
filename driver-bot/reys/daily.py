@@ -184,7 +184,7 @@ def mates_today(tg_id, day=None):
             "WHERE m.tg_id=? AND substr(m.closed_at, 1, 10)=? AND COALESCE(m.test, 0)=0", (tg_id, str(day or today())))})
 
 
-def day_view(tg_id, cars=None, pair=False):
+def day_view(tg_id, cars=None, pair=False, manual=()):
     """Звіт за день для екрана: що вже вписано і чи все. None — сьогодні людина в рейс не їздила, звітувати нема про що.
     pair — сьогодні їде не сама: на екрані нагадуємо писати лише свої ящики."""
     cars = cars_today(tg_id) if cars is None else cars
@@ -195,10 +195,11 @@ def day_view(tg_id, cars=None, pair=False):
     return {"boxes": r.get("boxes"), "sent": r.get("sent"), "received": r.get("received"),
             "ok": None if r.get("ok") is None else bool(r["ok"]), "car": r.get("damage_vehicle") or "",
             "desc": r.get("damage_desc") or "", "cars": cars, "pair": bool(pair),
-            "done": r.get("ok") is not None}
+            "manual": list(manual), "hand": r.get("boxes") if manual else None,      # фірми, де ящики пишуть від руки, і вписане число
+            "done": r.get("ok") is not None and (not manual or r.get("boxes") is not None)}
 
 
-def day_save(tg_id, d, test=False, cars=None):
+def day_save(tg_id, d, test=False, cars=None, manual=False):
     """Записує звіт за день (можна частинами й кілька разів — чинне останнє). Порожнє поле = ще не вписано.
     Повертає (запис, чи це нове пошкодження, що було до цього). Кидає ValueError з текстом для водія."""
     if not isinstance(d, dict):
@@ -206,7 +207,8 @@ def day_save(tg_id, d, test=False, cars=None):
     cars = cars_today(tg_id) if cars is None else cars
     was = day_get(tg_id) or {}
     num = lambda k, name: None if d.get(k) in (None, "") else _count(d.get(k), name, 3000)      # noqa: E731
-    rec = {"boxes": None, "sent": num("sent", "Відправив"), "received": num("received", "Отримав"),      # ящики — з точок, тут їх не пишуть
+    rec = {"boxes": num("boxes", "Ящики") if manual else None,   # ящики — з точок; від руки лише там, де так вирішив власник (Белка)
+           "sent": num("sent", "Відправив"), "received": num("received", "Отримав"),
            "ok": None, "damage_vehicle": "", "damage_desc": ""}
     if d.get("ok") is True:
         rec["ok"] = 1
@@ -250,6 +252,16 @@ def apply_day(tg_id, day=None):
                       (r["sent"] or 0, r["received"] or 0, r["ok"], r["damage_vehicle"] or "",
                        r["damage_desc"] or "", r["damage_photo"], "reys" if r["ok"] is not None else "reys-part",
                        tg_id, mine[-1]))
+        # ящики, вписані від руки (фірма, де на точках їх не рахують): на останній за день рядок такого рейсу
+        auto = sorted(engine.box_firms())
+        hand = [x["run_id"] for x in c.execute(
+            f"SELECT d.run_id FROM reys_daily d JOIN reys_runs r ON r.id=d.run_id WHERE d.tg_id=? AND substr(d.closed_at, 1, 10)=? "
+            f"AND COALESCE(r.firm, 'pk') NOT IN ({','.join('?' * len(auto)) or "''"}) "
+            f"AND r.data NOT LIKE '%\"demo\": true%' ORDER BY COALESCE(d.test, 0) DESC, d.closed_at, d.run_id", (tg_id, day, *auto))]
+        if hand:
+            c.execute(f"UPDATE reys_daily SET boxes=0, full_boxes=0 WHERE tg_id=? AND run_id IN ({','.join('?' * len(hand))})", (tg_id, *hand))
+            if r and r.get("boxes") is not None:
+                c.execute("UPDATE reys_daily SET boxes=?, full_boxes=? WHERE tg_id=? AND run_id=?", (r["boxes"], r["boxes"], tg_id, hand[-1]))
 
 
 def missing(day=None):
@@ -302,6 +314,8 @@ def recount(run_id, run, team):
             t = engine.tally(run, r["tg_id"], team)
             c.execute("UPDATE reys_daily SET points=?, full_points=?, boxes=?, full_boxes=?, ts=? WHERE run_id=? AND tg_id=?",
                       (t["points"], t["points"], t["boxes"], t["boxes"], store.now(), run_id, r["tg_id"]))
+    for t_id in team:
+        apply_day(t_id)
 
 
 def has_row(run_id, tg_id) -> bool:

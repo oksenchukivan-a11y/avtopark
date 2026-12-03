@@ -1500,7 +1500,7 @@ def test_day_report_is_a_separate_button_until_the_end_of_day():
                 assert j["run"]["vehicles"] == ["BB2222BB", "AA1111AA"]
                 assert j["day"] == {"boxes": 0, "sent": None, "received": None, "ok": None, "car": "", "desc": "",
                                     "cars": ["BB2222BB", "AA1111AA"], "pair": True, "done": False,
-                                    "points": 0, "cash": 0.0, "debt_cash": 0.0}
+                                    "points": 0, "cash": 0.0, "debt_cash": 0.0, "manual": [], "hand": None}
                 daily.PARCELS = lambda day: [{"supplier": "Постачальник", "ttn": "2045", "places": 3}, "сміття"]
                 assert (await app.call("parcels", who=333))[1]["parcels"] == [{"supplier": "Постачальник", "ttn": "2045", "places": 3}]
                 daily.PARCELS = lambda day: 1 / 0                                                     # джерело впало — звіт працює
@@ -1746,26 +1746,35 @@ def test_day_report_is_one_for_the_day_across_two_firms():
                 assert day_rows() == [("reys-part", 1, 2, None, 60)]
                 b1 = boxes()[0]
                 assert b1 > 0 and (await app.call("state", who=333, f="bk"))[1]["day"]["boxes"] == b1   # ящики Профа вже у звіті дня
-                for st in (await app.call("state", who=333, f="bk"))[1]["run"]["stops"]:
+                # власник 03.12: на точках ящики рахуються лише в Профі; у Белки їх поки пишуть від руки, одним числом
+                jb = (await app.call("state", who=333, f="bk"))[1]
+                assert jb["day"]["manual"] == ["bk"] and jb["day"]["hand"] is None and not any(st["carries"] for st in jb["run"]["stops"])
+                for st in jb["run"]["stops"]:
                     if st["where"] == "route" and not st["status"]:
-                        await app.call("all" if st["due"] > 0 else "given", who=333, f="bk", i=st["i"], boxes=4)
+                        j = (await app.call("all" if st["due"] > 0 else "given", who=333, f="bk", i=st["i"], boxes=4))[1]
+                        assert j["run"]["stops"][st["i"]]["status"]["boxes"] == 0                       # число з точки тут не береться
+                done_bk = next(st["i"] for st in jb["run"]["stops"] if st["where"] == "route")
+                assert not (await app.call("boxes", who=333, f="bk", i=done_bk, n=3))[1]["ok"]
                 assert (await app.call("close", who=333, f="bk"))[1]["ok"]
                 await daily.drain()
                 assert day_rows() == [("reys-part", 0, 0, None, None), ("reys-part", 1, 2, None, 60)]   # пошта й пробіг дня — один раз
-                b2 = boxes()[1]
-                assert b2 > 0 and b2 % 4 == 0 and boxes() == [b1, b2]                                   # ящики лишаються у своєму рейсі
-                # обидві каси здано — у звіті дня ящики Профа й Белки вже складено; лишилось сказати про авто
+                assert boxes() == [b1, 0]
+                # обидві каси здано: ящики Профа пораховано самі, ящики Белки вписує від руки; без них звіт не повний
                 j = (await app.call("day", who=333, daily={"sent": 1, "received": 2, "ok": True}))[1]
-                assert j["ok"] and j["day"]["done"] and j["day"]["cars"] == ["AA1111AA"] and j["day"]["boxes"] == b1 + b2
-                assert day_rows() == [("reys-part", 0, 0, None, None), ("reys", 1, 2, 1, 60)]
-                # третій рейс того ж дня: нічого вдруге не питаємо, пошта й авто переходять на останній рядок
+                assert j["ok"] and not j["day"]["done"] and j["day"]["boxes"] == b1
+                assert not (await app.call("day", who=333, daily={"boxes": "багато", "ok": True}))[1]["ok"]
+                j = (await app.call("day", who=333, daily={"boxes": 20, "sent": 1, "received": 2, "ok": True}))[1]
+                assert j["ok"] and j["day"]["done"] and j["day"]["cars"] == ["AA1111AA"] and (j["day"]["hand"], j["day"]["boxes"]) == (20, b1 + 20)
+                assert day_rows() == [("reys-part", 0, 0, None, None), ("reys", 1, 2, 1, 60)] and boxes() == [b1, 20]
+                # третій рейс того ж дня (Проф): нічого вдруге не питаємо, пошта й авто переходять на останній рядок
                 j3 = (await app.call("start", who=333, id="1c:" + OTHER))[1]
-                assert j3["run"]["vehicles"] == ["AA1111AA"] and j3["day"]["boxes"] == b1 + b2
+                assert j3["run"]["vehicles"] == ["AA1111AA"] and j3["day"]["boxes"] == b1 + 20
                 await mark_all(app, 333)
                 assert (await app.call("close", who=333))[1]["ok"]
                 await daily.drain()
                 assert day_rows() == [("reys-part", 0, 0, None, None)] * 2 + [("reys", 1, 2, 1, 60)]
-                assert boxes()[:2] == [b1, b2] and sum(boxes()) == (await app.call("state", who=333))[1]["day"]["boxes"]
+                assert boxes()[:2] == [b1, 20] and boxes()[2] > 0                                         # ящики лишаються у своєму рейсі
+                assert sum(boxes()) == (await app.call("state", who=333))[1]["day"]["boxes"]
             finally:
                 handlers.list_sheets = pk_sheets
                 os.environ.pop("REYS_1C_URL_BK", None)

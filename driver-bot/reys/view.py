@@ -46,7 +46,7 @@ def mgr_view(name, people):
     return {"name": name, "short": short, "dir": direction, "phone": phone or "", "label": label}
 
 
-def stop_view(st, i, people, day=None):
+def stop_view(st, i, people, day=None, auto=True):
     ride = e.riding(st)
     stale = {x["ref"] for x in ride if e.is_old(x, day)}        # старі накладні: товар давно віддано, лише оплата
     free = e.free(st)
@@ -79,7 +79,7 @@ def stop_view(st, i, people, day=None):
         "old": sorted({dm(x.get("date", "")) for x in ride if x["ref"] in stale}),      # дати старих накладних — для плашки в списку
         "tails": sorted({tail.label(x) for x in ride if x.get("tail")}),      # звідки накладна, якої не було в путівці
         "after": round(sum(x["sum"] for x in ride), 2) if e.has_cuts(st) else None,   # «після повернення»
-        "wait": wait, "carries": e.carries(st), "boxes": e.box_default(st),      # ящики на точку: скільки ставимо, якщо не міняв
+        "wait": wait, "carries": auto and e.carries(st), "boxes": e.box_default(st),      # ящики на точку: скільки ставимо, якщо не міняв
         "debts": [{"name": _debt_name(d), "sum": d["sum"], "mgr": e.clean(d.get("manager", "")),
                    "who": mgr_view(d.get("manager", ""), people)["short"] if many else ""}
                   for d in sorted(e.debts(st), key=lambda d: d.get("date", ""))],
@@ -98,7 +98,7 @@ def stop_view(st, i, people, day=None):
 def run_view(run, uid=None, crew=None):
     """uid — для кого екран: в екіпажі каса в кожного своя, тож гроші й витрати показуємо лише його нездані."""
     people = store.people()
-    stops = [stop_view(st, i, people, run.get("day")) for i, st in enumerate(run["stops"])]
+    stops = [stop_view(st, i, people, run.get("day"), e.counts_boxes(run)) for i, st in enumerate(run["stops"])]
     t = e.my_totals(run, uid, crew or [uid]) if uid else e.totals(run)
     who = store.known_people() if uid and crew and len(crew) > 1 else {}
     for sv, st in zip(stops, run["stops"]):               # хто відмітив і чи вже здано — щоб не було суміші

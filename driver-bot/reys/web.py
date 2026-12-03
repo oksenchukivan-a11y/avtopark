@@ -117,6 +117,7 @@ def _run(uid):
     run_id, run = store.open_run(uid)
     if not run:
         raise Bad("Рейс не відкрито")
+    run.setdefault("firm", onec.firm())                  # рейс шукали серед путівок цієї фірми
     return run_id, run
 
 
@@ -144,10 +145,10 @@ def _stop(run, a, free=False, look=False):
     return st
 
 
-def _boxes(st, a):
+def _boxes(st, a, run):
     """Ящики, які водій заніс на цю точку, — разом із відміткою (власник 03.12: хто відмітив, тому й рахується)."""
     try:
-        return engine.set_boxes(st, a.get("boxes"))
+        return engine.set_boxes(st, a.get("boxes"), engine.counts_boxes(run))
     except ValueError as e:
         raise Bad(str(e)) from None
 
@@ -383,7 +384,7 @@ def _quick(fn, name):
         run_id, run = _run(uid)
         st = _stop(run, a, free=True)
         fn(st, uid)
-        store.log(run_id, uid, name, stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a))
+        store.log(run_id, uid, name, stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a, run))
         store.save(run_id, run)
         return {}
     return act
@@ -400,7 +401,7 @@ async def a_pick(uid, a):
     if not ks or ks[0] < 0 or ks[-1] >= len(pay):
         raise Bad("Вибери хоча б одну накладну")
     engine.pay(st, uid, [(pay[k]["ref"], pay[k]["sum"]) for k in ks], note="окремі накладні")
-    store.log(run_id, uid, "part", stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a))
+    store.log(run_id, uid, "part", stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a, run))
     store.save(run_id, run)
     return {}
 
@@ -409,7 +410,7 @@ async def a_amount(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a, free=True)
     engine.pay_amount(st, uid, _money(a.get("sum")))
-    store.log(run_id, uid, "amount", stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a))
+    store.log(run_id, uid, "amount", stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a, run))
     store.save(run_id, run)
     return {}
 
@@ -431,7 +432,7 @@ async def a_none(uid, a):
         engine.mark_none(st, uid, reason, left=reason != "closed")
         store.log(run_id, uid, "none", stop=st["name"], reason=reason)
     returns.sync(uid, run_id, run, st, trial=uid in hd.trial_ids())      # товар не залишив — складу одразу
-    _boxes(st, a)
+    _boxes(st, a, run)
     store.save(run_id, run)
     return {}
 
@@ -603,13 +604,21 @@ async def a_boxes(uid, a):
     if not s or s.get("by") != uid:
         raise Bad("Ящики виправляє той, хто відмітив точку")
     was = s.get("boxes")
-    now = _boxes(st, {"boxes": a.get("n")})
+    if not engine.counts_boxes(run):
+        raise Bad("У цьому маршруті ящики пишуться у звіті за день")
+    now = _boxes(st, {"boxes": a.get("n")}, run)
     store.log(run_id, uid, "boxes", stop=st["name"], was=was, now=now)
     store.save(run_id, run)
     if daily.enabled():
         daily.recount(run_id, run, team_of(uid, run))
         daily.start_push(uid)
     return {}
+
+
+def manual_firms(uid):
+    """Фірми сьогоднішніх рейсів людини, де ящики на точках не рахуються: їх вона вписує від руки у звіті за день."""
+    return sorted({run.get("firm") or "pk" for _, run, _ in store.runs_today(uid)
+                   if not (run.get("demo") or run.get("snap")) and not engine.counts_boxes(run)})
 
 
 def day_tally(uid):
@@ -764,7 +773,7 @@ async def a_day(uid, a):
     run_id, run = store.open_run(uid)
     test = trial or bool(run and (run.get("demo") or run.get("snap")) and not daily.cars_today(uid, real=True))
     try:
-        rec, fresh, _ = daily.day_save(uid, a.get("daily"), test=test, cars=cars)
+        rec, fresh, _ = daily.day_save(uid, a.get("daily"), test=test, cars=cars, manual=bool(manual_firms(uid)))
     except ValueError as e:
         raise Bad(str(e)) from None
     store.log(run_id or 0, uid, "day", **rec)
@@ -1100,11 +1109,14 @@ async def answer(act, fn, uid, args, name):
     out.setdefault("ok", True)
     if "run" not in out:
         run_id, run = store.open_run(uid)
+        if run:
+            run.setdefault("firm", onec.firm())
         out["run"] = view.run_view(run, uid, team_of(uid, run)) if run else None
     if daily.enabled():                                   # звіт за день — окрема кнопка: що вже вписано
-        out["day"] = daily.day_view(uid, pair=bool(mates(uid)))
+        out["day"] = daily.day_view(uid, pair=bool(mates(uid)), manual=manual_firms(uid))
         if out["day"]:
-            out["day"].update(day_tally(uid))             # точки, ящики й гроші рахуються самі — у звіті їх лише видно
+            t = day_tally(uid)                            # точки, ящики й гроші рахуються самі — у звіті їх лише видно
+            out["day"].update(t, boxes=t["boxes"] + (out["day"]["hand"] or 0))
     if out.get("run"):                                    # плашка «Пробно»: навчальний, знімок або рейс власника по справжній путівці
         out["run"]["trial"] = bool(out["run"].get("trial") or uid in hd.trial_ids())
     if out.get("done"):

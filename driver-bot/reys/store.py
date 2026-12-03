@@ -133,10 +133,15 @@ def runs_today(tg_id, day=None):
     day = str(day or datetime.now().date())
     with db() as c:
         rows = c.execute(
-            "SELECT id, status, data, ver FROM reys_runs WHERE (status='open' OR (status='closed' AND substr(closed_at, 1, 10)=?2)) "
+            "SELECT id, status, data, ver, firm FROM reys_runs WHERE (status='open' OR (status='closed' AND substr(closed_at, 1, 10)=?2)) "
             "AND (tg_id=?1 OR (sheet_ref IN (SELECT sheet_ref FROM reys_crew WHERE tg_id=?1) AND tg_id IN "
             "(SELECT tg_id FROM reys_crew x WHERE x.sheet_ref=reys_runs.sheet_ref))) ORDER BY id", (tg_id, day)).fetchall()
-    return [(r["id"], _load(r), r["status"] == "open") for r in rows]
+    out = []
+    for r in rows:
+        run = _load(r)
+        run.setdefault("firm", r["firm"] or "pk")               # чия це путівка — з рядка бази, якщо в самому рейсі не записано
+        out.append((r["id"], run, r["status"] == "open"))
+    return out
 
 
 def handed_refs(tg_id):

@@ -332,6 +332,16 @@ def final_by(run):
     return hs[-1].get("by") if hs and hs[-1].get("last") else None
 
 
+def box_firms():
+    """Фірми, де ящики рахуються на точках. Власник 03.12: «зараз на одній фірмі запустимо, я тестую» — це Проф;
+    у Белки ящики поки пишуть від руки, одним числом у звіті за день. Перелік — змінною REYS_BOX_FIRMS."""
+    return {x.strip() for x in os.environ.get("REYS_BOX_FIRMS", "pk").split(",") if x.strip()}
+
+
+def counts_boxes(run) -> bool:
+    return bool(run.get("demo") or run.get("snap")) or (run.get("firm") or "pk") in box_firms()
+
+
 def carries(st) -> bool:
     """На точку сьогодні їде товар (є що заносити) — тоді на ній питаємо ящики."""
     return bool(riding(st))
@@ -345,10 +355,11 @@ def box_default(st) -> int:
     return plan if 0 < plan <= BOX_MAX else 1
 
 
-def set_boxes(st, n=None):
-    """Ящики, занесені на точку. Товар не залишив або нічого не віз — нуль. Кидає ValueError з текстом для водія."""
+def set_boxes(st, n=None, auto=True):
+    """Ящики, занесені на точку. Товар не залишив або нічого не віз — нуль; фірма, де ящики пишуть від руки (auto=False), —
+    теж нуль. Кидає ValueError з текстом для водія."""
     s = st["status"]
-    if not carries(st) or s.get("kind") == "back":
+    if not auto or not carries(st) or s.get("kind") == "back":
         s["boxes"] = 0
         return 0
     if n in (None, ""):
@@ -366,7 +377,7 @@ def set_boxes(st, n=None):
 def tally(run, uid, team):
     """Що зараховано людині в цьому рейсі: точки, ящики, зібрані гроші й окремо борги (скільки треба було і скільки взяв).
     Точка — того, хто її відмітив; відмітки не з екіпажу — тому, хто здав останню касу."""
-    closer = final_by(run)
+    closer, auto = final_by(run), counts_boxes(run)
     t = {"points": 0, "boxes": 0, "cash": 0.0, "cash_due": 0.0, "debt_cash": 0.0, "debt_due": 0.0}
     for st in run["stops"]:
         s = st.get("status")
@@ -374,7 +385,7 @@ def tally(run, uid, team):
             continue
         old = [a for a in s.get("alloc") or [] if a.get("old")]
         t["points"] += 1
-        t["boxes"] += s["boxes"] if "boxes" in s else (0 if s.get("kind") == "back" else box_default(st))
+        t["boxes"] += s["boxes"] if "boxes" in s else (0 if s.get("kind") == "back" or not auto else box_default(st))
         t["cash"] += s.get("cash") or 0
         t["cash_due"] += s.get("due") or 0
         t["debt_cash"] += sum(a.get("paid") or 0 for a in old)
