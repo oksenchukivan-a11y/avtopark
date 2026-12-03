@@ -8,7 +8,7 @@
 Зведення нікуди не шлеться саме: його бере той, хто веде бота (GET /internal/day_digest), або власник командою /reys_den."""
 from datetime import date, datetime
 
-from . import daily, engine, store
+from . import clock, daily, engine, store
 
 KEYS = ("runs", "points", "boxes", "cash", "due", "debt_cash", "debt_due", "none", "part", "acct", "back")
 
@@ -40,14 +40,14 @@ def _person(run, uid, team):
 
 def rows(first=None, last=None):
     """Рядок на кожного водія за дні від first до last включно (за днем здачі каси)."""
-    first = str(first or date.today())
+    first = str(first or clock.today())
     last = str(last or first)
     names, acc = store.known_people(), {}
     with store.db() as c:
         got = c.execute("SELECT d.run_id, d.tg_id, d.boxes, r.data, r.sheet_ref FROM reys_daily d JOIN reys_runs r ON r.id=d.run_id "
                         "WHERE COALESCE(d.test, 0)=0 AND substr(d.closed_at, 1, 10)>=? AND substr(d.closed_at, 1, 10)<=? "
                         "ORDER BY d.closed_at, d.run_id", (first, last)).fetchall()
-        live = c.execute("SELECT id, tg_id, sheet_ref, data, ver FROM reys_runs WHERE status='open'").fetchall() if last >= str(date.today()) else []
+        live = c.execute("SELECT id, tg_id, sheet_ref, data, ver FROM reys_runs WHERE status='open'").fetchall() if last >= str(clock.today()) else []
     seen = set()
     for r in got:
         run = store._load({"data": r["data"], "ver": 0})
@@ -93,7 +93,7 @@ def _dm(iso):
 
 def text(first=None, last=None):
     """Зведення одним повідомленням (HTML). Порожній рядок — рейсів за ці дні не було."""
-    first = str(first or date.today())
+    first = str(first or clock.today())
     last = str(last or first)
     got = rows(first, last)
     if not got:
@@ -118,7 +118,7 @@ def text(first=None, last=None):
 
 def parse_days(args, today=None):
     """«03.12» або «01.12 07.12» → (перший день, останній день). Порожньо — сьогодні. Кидає ValueError."""
-    today = today or datetime.now().date()
+    today = today or clock.today()
     days = []
     for w in (args or "").split()[:2]:
         d, _, m = w.partition(".")

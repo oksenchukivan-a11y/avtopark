@@ -16,7 +16,7 @@ import os
 import re
 from datetime import datetime
 
-from . import engine, onec, store
+from . import clock, engine, onec, store
 
 log = logging.getLogger("reys")
 VEHICLES: dict = {}          # {код авто: назва або вигляд} — дає бот у setup(); без цього звіту за день у рейсі немає
@@ -151,7 +151,7 @@ def _count(v, name, top):
 
 
 def today() -> str:
-    return str(datetime.now().date())
+    return str(clock.today())
 
 
 def cars_today(tg_id, day=None, real=False):
@@ -428,7 +428,7 @@ def photo_wait(tg_id, max_hours=12):
     """Чи чекаємо від цієї людини фото пошкодження зі звіту за день (None — не чекаємо)."""
     with store.db() as c:
         r = c.execute("SELECT run_id, ts FROM reys_photo_wait WHERE tg_id=?", (tg_id,)).fetchone()
-    if not r or (datetime.now() - datetime.fromisoformat(r["ts"])).total_seconds() > max_hours * 3600:
+    if not r or (clock.now() - datetime.fromisoformat(r["ts"])).total_seconds() > max_hours * 3600:
         return None
     return r["run_id"]
 

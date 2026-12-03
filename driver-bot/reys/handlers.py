@@ -13,10 +13,10 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
-from . import build, daily, engine, fold, kasa, onec, returns, sklad, store, tail, ui
+from . import build, clock, daily, engine, fold, kasa, onec, returns, sklad, store, tail, ui
 
 log = logging.getLogger("reys")
-TZ = ZoneInfo("Europe/Kyiv")
+TZ = clock.TZ                # один годинник на весь модуль (reys/clock.py)
 router = Router(name="reys")
 TESTERS: set = set()
 ADMIN = 0                    # власника не обмежують робочі години
@@ -208,7 +208,7 @@ def setup(dp, admin_id: int = 0, db_path: str = "", on_sent=None, on_act=None, p
 
 
 def today() -> date:
-    return datetime.now(TZ).date()
+    return clock.today()
 
 
 def markup(rows):

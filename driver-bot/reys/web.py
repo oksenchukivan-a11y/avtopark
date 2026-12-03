@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from . import build, daily, engine, fold, kasa, onec, rating, returns, sklad, store, tail, ui, view, zabir
+from . import build, clock, daily, engine, fold, kasa, onec, rating, returns, sklad, store, tail, ui, view, zabir
 from . import handlers as hd
 
 log = logging.getLogger("reys.web")
@@ -891,7 +891,7 @@ async def voice(request: web.Request):
         return _json({"ok": False, "msg": "Запис задовгий. Скажи коротше — до двох хвилин."}, 413)
     screen = " ".join(str(request.query.get("screen") or "").split())[:120]
     os.makedirs(voice_dir(), exist_ok=True)
-    fname = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}.{ext}"
+    fname = f"{clock.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}.{ext}"
     path = os.path.join(voice_dir(), fname)
     with open(path, "wb") as f:
         f.write(data)
@@ -1192,7 +1192,7 @@ async def start(bot):
         STATE["runner"] = runner
         if tail.enabled() and not STATE["tail"]:               # дозамовлення в місто, поки рейс відкритий
             STATE["tail"] = asyncio.get_running_loop().create_task(tail.watch(bot))
-        log.info("reys: застосунок слухає %s:%s (%s)", host, port, datetime.now().isoformat(timespec="seconds"))
+        log.info("reys: застосунок слухає %s:%s (%s)", host, port, clock.stamp())
     except Exception:
         log.exception("reys: застосунок не запустився — рейс працює кнопками в чаті")
         if runner:

@@ -12,7 +12,7 @@ import logging
 import os
 from datetime import datetime, timezone
 
-from . import daily, engine, onec, store
+from . import clock, daily, engine, onec, store
 
 log = logging.getLogger("reys")
 ON_CLOSED = None                 # функція бота: on_cash_closed(шлях до файла), звичайна або async
@@ -23,11 +23,8 @@ def folder() -> str:
 
 
 def _utc(ts) -> str:
-    """Час відмітки зберігається місцевим часом сервера — віддаємо в UTC."""
-    try:
-        return datetime.fromisoformat(str(ts)).astimezone(timezone.utc).isoformat(timespec="seconds")
-    except (TypeError, ValueError):
-        return ""
+    """Час відмітки зберігається київським часом (reys/clock.py) — віддаємо в UTC."""
+    return clock.to_utc(ts)
 
 
 def build(run_id, run, team, by=None, part=0, last=True):

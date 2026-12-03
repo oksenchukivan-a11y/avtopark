@@ -14,7 +14,7 @@ import os
 from datetime import date, datetime, timedelta
 from html import escape as h
 
-from . import build, engine, onec, store
+from . import build, clock, engine, onec, store
 from .tags import check_of, delivery_date, next_ride_day, short_comment, tags_of
 
 log = logging.getLogger("reys")
@@ -167,7 +167,7 @@ async def postponed(day: date, known=()):
 def past(ignore=(), days=LOOKBACK + 7):
     """З уже зданих рейсів: (доставлені накладні, {накладна: позиція} — привезені назад і досі не доставлені).
     ignore — чиї рейси не рахуємо (пробні рейси власника)."""
-    since = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+    since = (clock.now() - timedelta(days=days)).isoformat(timespec="seconds")
     done, back = set(), {}
     with store.db() as c:
         rows = c.execute("SELECT tg_id, data FROM reys_runs WHERE status='closed' AND closed_at>=? ORDER BY id",
@@ -351,7 +351,7 @@ def _open_city_run(ignore=()):
 async def tick(bot=None, now=None, ignore=()):
     """Одна перевірка дозамовлень: нові накладні міста після останньої перевірки → точка «терміново» і одне
     повідомлення екіпажу. Нічого нового — один запит до 1С. Повертає додане."""
-    now = now or datetime.now()
+    now = now or clock.now()
     if not enabled() or not 9 <= now.hour < 18:
         return []
     run_id, run = _open_city_run(ignore)
@@ -406,7 +406,7 @@ async def watch(bot):
 async def left_behind(run, now=None, ignore=(), parts=False):
     """Текст для власника: накладні міста за день, які не поїхали або повернулись, і окремо — накладні клієнтів,
     у яких у 1С не вказано місто (у рейс вони не потрапляють). None — усе розвезли."""
-    now = now or datetime.now()
+    now = now or clock.now()
     rows, blank = [], []
     for st in run["stops"]:
         s = st.get("status") or {}

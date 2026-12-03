@@ -2,7 +2,7 @@
 import os
 import time
 
-os.environ["TZ"] = "Europe/Kyiv"        # бот живе за київським часом: день рейсу й день здачі каси мають збігатися о будь-якій годині
+os.environ["TZ"] = os.environ.get("REYS_TEST_TZ", "Europe/Kyiv")    # пояс «сервера» для тестів; REYS_TEST_TZ=UTC — як на справжньому
 time.tzset()
 
 import sys

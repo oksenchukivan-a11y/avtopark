@@ -2,6 +2,8 @@
 import os
 from datetime import date, datetime
 
+from . import clock
+
 REASONS = {"acct": "скине на рахунок", "mgr": "домовилась з менеджером",
            "nomoney": "нема грошей", "closed": "зачинено",
            "atpoint": "залишив на точці", "other": "залишив у іншого клієнта"}
@@ -146,7 +148,7 @@ def allocate(st, amount: float):
 
 
 def _stamp(st, tg_id, **kw):
-    st["status"] = {"ts": datetime.now().isoformat(timespec="seconds"), "by": tg_id,
+    st["status"] = {"ts": clock.stamp(), "by": tg_id,
                     "due": due(st), "debt": debt_due(st), "cash": 0.0, "alloc": [], **kw}
 
 
@@ -296,7 +298,7 @@ def hand_over(run, uid, team):
             s["status"]["h"] = n
     for x in sub["expenses"]:
         x["h"] = n
-    run.setdefault("handovers", []).append({"n": n, "by": uid, "ts": datetime.now().isoformat(timespec="seconds"),
+    run.setdefault("handovers", []).append({"n": n, "by": uid, "ts": clock.stamp(),
                                             "cash": t["cash"], "spent": t["spent"], "hand": t["hand"], "last": last})
     return sub, last, n
 

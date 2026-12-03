@@ -14,7 +14,7 @@ import re
 import sqlite3
 from datetime import date
 
-from . import store
+from . import clock, store
 
 MONTHS = ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"]
 GPS = ("days", "ppd", "vmax", "idle", "l100", "over110", "stop_min", "extra_km")
@@ -82,7 +82,7 @@ def view(uid, today=None):
     (а якщо за нього ще нічого немає — минулий). Поки рейтинг не ввімкнено — None: кнопки в меню немає."""
     if not enabled():
         return None
-    today = today or date.today()
+    today = today or clock.today()
     cur, prev = _two_months(today)
     gps = _from_gps(("period", cur, prev))
     start = os.environ.get("REYS_RATING_FROM", "").strip()

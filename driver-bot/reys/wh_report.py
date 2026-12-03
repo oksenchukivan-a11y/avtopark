@@ -6,7 +6,7 @@ import logging
 from datetime import date, datetime
 from html import escape as h
 
-from . import engine as e
+from . import clock, engine as e
 from . import onec, store
 
 log = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ async def collect(run, title="", driver="", trial=False, parts=False):
             ps = {who.get(r) for r in all_} - {None}
             picker = ps.pop() if len(ps) == 1 else NOBODY
         rows.append((day, p["inv"], st["name"], p["kind"], p["item"], p.get("qty") or 0, picker, driver, test,
-                     datetime.now().isoformat(timespec="seconds")))
+                     clock.stamp()))
     with store.db() as c:
         # повторний збір того самого рейсу нічого не задвоює; справжній рейс замінює пробний запис про ту саму позицію
         c.executemany("""INSERT INTO reys_wh_probs VALUES(?,?,?,?,?,?,?,?,?,?)

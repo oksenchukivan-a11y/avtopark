@@ -12,7 +12,7 @@ import re
 import time
 from datetime import date, timedelta
 
-from . import build, onec, returns, store
+from . import build, clock, onec, returns, store
 
 log = logging.getLogger("reys")
 REAL = "Document_РеализацияТоваровУслуг"
@@ -65,7 +65,7 @@ async def items_of(st):
     elif not onec.configured():
         raise onec.OneCError("товари клієнта зʼявляться, коли бот матиме звʼязок з 1С")
     else:
-        since = (date.today() - timedelta(days=DAYS)).isoformat()
+        since = (clock.today() - timedelta(days=DAYS)).isoformat()
         # спершу лише шапки накладних — вони легкі; рядки товарів читаємо тільки для кількох останніх
         heads = await onec.call("query", object=REAL, top=200, select="Ref_Key,Number,Date,Агент_Key",
                                 filter=f"Контрагент_Key eq guid'{key}' and Posted eq true and Date ge datetime'{since}T00:00:00'")

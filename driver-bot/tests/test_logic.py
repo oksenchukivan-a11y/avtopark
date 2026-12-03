@@ -198,7 +198,8 @@ def _kasa_goods_back_sample():
     engine.pay_all(b, 444)
     a["status"]["ts"], b["status"]["ts"] = "2026-12-02T10:20:00", "2026-12-02T11:05:00"
     data = kasa.build(36, run, [333, 444])
-    utc = lambda t: dt.datetime.fromisoformat(t).astimezone(dt.timezone.utc).isoformat(timespec="seconds")    # noqa: E731
+    from reys import clock
+    utc = clock.to_utc                                           # час у зразку — київський, незалежно від поясу сервера
     data["closed_at_utc"] = utc("2026-12-02T15:40:00")
     return data
 
@@ -227,3 +228,33 @@ def test_kasa_sample_for_1c_matches_the_format():
     assert [(x["full"], x["credit"], x["of"], x["paid"], x["closed"]) for x in first["alloc"]] == [(2330.0, 135.0, 2195.0, 2195.0, True)]
     gb = want["goods_back"][0]
     assert (gb["sum"], gb["by_id"], gb["by"], gb["agreed"]) == (135.0, 333, "Водій А", "mgr") and gb["items"][0]["inv_no"] == "1625"
+
+
+def test_module_clock_is_kyiv_even_when_the_server_lives_in_utc():
+    """Жива вада 03.12: сервер у поясі UTC, а день рейсу — за Києвом. Після 22:00 UTC «сьогодні» розходилось, каса
+    лягала не в той день. Увесь модуль тепер бере час з одного годинника — київського, хай який пояс у сервера."""
+    import time
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    from reys import clock, handlers, kasa, store
+    keep = os.environ.get("TZ")
+    os.environ["TZ"] = "UTC"
+    time.tzset()
+    try:
+        kyiv = datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None)
+        assert abs((datetime.now() - kyiv).total_seconds()) >= 3600 - 5                 # сервер справді не за Києвом
+        assert abs((clock.now() - kyiv).total_seconds()) < 5
+        assert abs((datetime.fromisoformat(store.now()) - kyiv).total_seconds()) < 5     # так пишеться час відкриття, відмітки, здачі каси
+        assert handlers.today() == clock.today() == kyiv.date()                          # і «сьогодні» одне й те саме всюди
+        utc = datetime.fromisoformat(kasa._utc(store.now()))                             # у файлі для 1С — справжній UTC
+        assert utc.tzinfo is not None and abs((utc - datetime.now(timezone.utc)).total_seconds()) < 5
+        assert kasa._utc("2026-12-04T00:30:00") == "2026-12-03T22:30:00+00:00" and kasa._utc("не час") == ""
+        assert kasa._utc("2026-07-01T12:00:00") == "2026-07-01T09:00:00+00:00"           # улітку різниця три години
+        st = {"inv": [], "debts": [], "sheet_debt": 0.0, "probs": [], "status": None}
+        from reys import engine
+        engine.mark_given(st, 1)
+        assert abs((datetime.fromisoformat(st["status"]["ts"]) - kyiv).total_seconds()) < 5
+        assert timedelta(0) <= clock.now() - kyiv < timedelta(seconds=5)
+    finally:
+        os.environ.pop("TZ", None) if keep is None else os.environ.update(TZ=keep)
+        time.tzset()

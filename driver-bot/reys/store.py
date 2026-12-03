@@ -4,7 +4,7 @@ import os
 import sqlite3
 from datetime import datetime
 
-from . import engine, onec
+from . import clock, engine, onec
 
 DB_PATH = os.environ.get("DB_PATH", "reports.db")   # справжній шлях передає setup()
 
@@ -65,7 +65,7 @@ def _rekey(c, table, col):
 
 
 def now():
-    return datetime.now().isoformat(timespec="seconds")
+    return clock.stamp()                                 # київський час, а не годинник сервера
 
 
 class Stale(Exception):
@@ -98,7 +98,7 @@ def sweep(today=None):
     не відкрив іншу путівку тієї ж фірми). Без відміток — закриваємо тихо: у них нема ні грошей, ні роботи. Навчальні,
     знімки й пробні рейси власника — теж, з відмітками чи без. Справжній рейс з відмітками не чіпаємо: у ньому каса,
     яку не здано, — його водій бачить із червоною позначкою (stale)."""
-    day = str(today or datetime.now().date())
+    day = str(today or clock.today())
     with db() as c:
         rows = c.execute("SELECT id, tg_id, data, ver FROM reys_runs WHERE status='open' AND substr(created_at, 1, 10)<? "
                          "AND COALESCE(day, '')<?", (day, day)).fetchall()
@@ -112,7 +112,7 @@ def sweep(today=None):
 
 def stale(run_id, run=None, today=None):
     """«ДД.ММ», якщо це рейс минулого дня, який досі відкритий (каса не здана); інакше порожньо."""
-    day = str(today or datetime.now().date())
+    day = str(today or clock.today())
     with db() as c:
         r = c.execute("SELECT created_at, day FROM reys_runs WHERE id=?", (run_id,)).fetchone()
     made, d = ((r["created_at"] or "")[:10], str(r["day"] or "")) if r else ("", "")
@@ -161,7 +161,7 @@ def other_open(tg_id):
 def runs_today(tg_id, day=None):
     """Рейси людини за сьогодні в усіх фірмах — відкриті й ті, що закрито сьогодні: [(номер, рейс, чи відкритий)].
     Пробний рейс власника по чужій путівці сюди не потрапляє."""
-    day = str(day or datetime.now().date())
+    day = str(day or clock.today())
     sweep()
     with db() as c:
         rows = c.execute(
@@ -445,7 +445,7 @@ def title(sheet_ref, max_age_min=20):
     """(напрямок, скільки точок) з кешу, поки свіжий: щоб меню не ходило в 1С на кожне відкриття."""
     with db() as c:
         r = c.execute("SELECT title, points, ts FROM reys_titles WHERE sheet_ref=?", (sheet_ref,)).fetchone()
-    if not r or (datetime.now() - datetime.fromisoformat(r["ts"])).total_seconds() > max_age_min * 60:
+    if not r or (clock.now() - datetime.fromisoformat(r["ts"])).total_seconds() > max_age_min * 60:
         return None
     return r["title"], r["points"]
 

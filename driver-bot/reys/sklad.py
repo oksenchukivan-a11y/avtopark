@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 import aiohttp
 from aiohttp import web
 
-from . import build, onec, tail
+from . import build, clock, onec, tail
 from .tags import CHECK_TEXT, delivery_date, short_comment, tags_of
 
 log = logging.getLogger("reys")
@@ -119,7 +119,7 @@ async def http_proposal(request: web.Request):
         day = date.fromisoformat(request.query.get("date", ""))
     except ValueError:
         day = None
-    if firm not in onec.FIRMS or not day or abs((day - date.today()).days) > 14:
+    if firm not in onec.FIRMS or not day or abs((day - clock.today()).days) > 14:
         return _reply({"ok": False, "msg": "потрібні date=РРРР-ММ-ДД (не далі двох тижнів) і firm=pk|bk"}, 400)
     if not onec.configured(firm):
         return _reply({"ok": False, "msg": f"базу 1С «{onec.FIRMS[firm]}» не підключено"}, 503)
@@ -324,7 +324,7 @@ async def http_refresh(request: web.Request):
         day = date.fromisoformat(request.query.get("date", ""))
     except ValueError:
         day = None
-    if firm not in onec.FIRMS or not day or abs((day - date.today()).days) > 14:
+    if firm not in onec.FIRMS or not day or abs((day - clock.today()).days) > 14:
         return _reply({"ok": False, "msg": "потрібні date=РРРР-ММ-ДД (не далі двох тижнів) і firm=pk|bk"}, 400)
     try:
         from .web import STATE
