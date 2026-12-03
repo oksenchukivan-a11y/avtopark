@@ -13,7 +13,7 @@ import re
 import secrets
 import shlex
 import time
-from datetime import datetime
+from datetime import date, datetime
 from urllib.parse import parse_qsl
 
 from aiohttp import web
@@ -599,6 +599,26 @@ def day_tally(uid):
     return out
 
 
+async def day_digest(request: web.Request):
+    """GET /internal/day_digest?date=РРРР-ММ-ДД[&to=РРРР-ММ-ДД] — зведення по водіях для того, хто веде бота
+    (надіслати власникові ввечері, скласти за тиждень). Тільки зі свого сервера і з ключем, як решта внутрішніх адрес."""
+    from . import digest
+    if not sklad.key():
+        return _json({"ok": False, "msg": "внутрішній ключ не налаштовано"}, 503)
+    if any(h in request.headers for h in ("X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Forwarded", "Via")):
+        raise web.HTTPNotFound()
+    if not sklad.same(request.headers.get("X-Sklad-Key", ""), sklad.key()):
+        return _json({"ok": False, "msg": "ключ не підходить"}, 403)
+    try:
+        first = date.fromisoformat(request.query.get("date") or str(hd.today()))
+        last = date.fromisoformat(request.query.get("to") or str(first))
+    except ValueError:
+        return _json({"ok": False, "msg": "дата — у вигляді РРРР-ММ-ДД"}, 400)
+    if last < first or (last - first).days > 92:
+        return _json({"ok": False, "msg": "період — до трьох місяців"}, 400)
+    return _json({"ok": True, "date": str(first), "to": str(last), "text": digest.text(first, last), "rows": digest.rows(first, last)})
+
+
 async def a_fix(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a)
@@ -1147,6 +1167,7 @@ def make_app() -> web.Application:
     app.router.add_get("/internal/route_proposal", sklad.http_proposal)
     app.router.add_post("/internal/route_refresh", sklad.http_refresh)
     app.router.add_get("/internal/zabir_photo/{pid}", zabir_photo)
+    app.router.add_get("/internal/day_digest", day_digest)
     app.router.add_get("/", page)
     app.router.add_post("/api", api)
     app.router.add_get("/t/{n}", dial)

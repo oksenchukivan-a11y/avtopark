@@ -669,6 +669,18 @@ async def cb_phone(cb: CallbackQuery, state: FSMContext):
         pass
 
 
+@router.message(Command("reys_den"), lambda m: m.from_user.id == ADMIN)
+async def cmd_den(m: Message, command: CommandObject):
+    """/reys_den — зведення по водіях за сьогодні; /reys_den 02.12 — за день; /reys_den 01.12 07.12 — за період."""
+    from . import digest
+    try:
+        first, last = digest.parse_days(command.args, today())
+    except (ValueError, TypeError):
+        return sent(await m.answer("Напиши день так: /reys_den 02.12 або період: /reys_den 01.12 07.12"))
+    got = digest.text(first, last)
+    await m.answer(got or f"За {first:%d.%m}" + (f"–{last:%d.%m}" if last != first else "") + " зданих рейсів немає.", parse_mode="HTML")
+
+
 @router.message(Command("reys_dir"), lambda m: m.from_user.id == ADMIN)
 async def cmd_dir(m: Message, command: CommandObject):
     """/reys_dir Прізвище Ім'я = манікюр — напрямок менеджера для підпису кнопки дзвінка. Порожньо після «=» — прибрати."""

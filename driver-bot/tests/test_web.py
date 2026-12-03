@@ -1254,6 +1254,71 @@ def test_runs_left_open_from_a_past_day():
     asyncio.run(go())
 
 
+def test_owner_sees_a_per_driver_summary_of_the_day():
+    """Власник 03.12: «щоб у кожного процесу був рахунок». Зведення по водіях: точки, зібрано з належного, борги,
+    точки без грошей, незданa каса, відсутній звіт за день. Пробні рейси не рахуються; чужим адреса закрита."""
+    from reys import daily, digest
+
+    async def go():
+        async with Drivers() as app:
+            daily.VEHICLES = dict(CARS)
+            os.environ["SKLAD_INTERNAL_KEY"] = "k" * 40
+            try:
+                store.set_name(333, "Перший")
+                store.set_name(444, "Другий")
+                for who in (333, 444):
+                    await app.call("assign", id="1c:" + SHEET, to=who)
+                run = (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]
+                await app.call("vehicle", who=333, codes=["AA1111AA"])
+                paid = [x for x in run["stops"] if x["where"] == "route" and x["due"] > 0]
+                a, b, c = paid[0], paid[1], paid[2]
+                await app.call("all", who=333, i=a["i"])                                       # забрав усе
+                await app.call("amount", who=444, i=b["i"], sum=str(round(b["due"] / 2, 2)))   # половину
+                await app.call("none", who=333, i=c["i"], reason="acct")                       # скине на рахунок — не провина водія
+                live = {r["tg_id"]: r for r in digest.rows()}                                  # рейс іще йде: видно зроблене й гроші на руках
+                assert (live[333]["points"], live[333]["hold"], live[444]["points"]) == (2, a["due"], 1) and "касу не здано" in digest.text()
+                assert (await app.call("close", who=333))[1]["ok"]                             # перший здав свою, другий — ні
+                got = {r["tg_id"]: r for r in digest.rows()}
+                assert (got[333]["points"], got[333]["cash"], got[333]["due"], got[333]["acct"], got[333]["hold"]) == (2, a["due"], a["due"], 1, 0)
+                assert got[333]["no_report"] and got[444]["hold"] == round(b["due"] / 2, 2) and got[444]["points"] == 1   # у другого гроші на руках
+                t = digest.text()
+                assert "По водіях" in t and "Перший" in t and "(100 %)" in t and "на рахунок 1" in t and "звіту за день немає" in t
+                assert "Другий" in t and "касу не здано" in t
+                for st in (await app.call("state", who=444))[1]["run"]["stops"]:
+                    if st["where"] == "route" and not st["status"]:
+                        await app.call("all" if st["due"] > 0 else "given", who=444, i=st["i"])
+                assert (await app.call("close", who=444))[1]["done"]["last"]
+                await app.call("day", who=444, daily={"boxes": 9, "ok": True})
+                got = {r["tg_id"]: r for r in digest.rows()}
+                whole = store.closed(1)
+                assert round(got[333]["cash"] + got[444]["cash"], 2) == engine.totals(whole)["cash"]       # двоє разом = каса рейсу
+                assert got[444]["part"] == 1 and got[444]["hold"] == 0 and not got[444]["no_report"] and got[444]["boxes"] == 9
+                assert got[444]["cash"] < got[444]["due"] and "частково 1" in digest.text()
+                # власник — командою; той, хто веде бота, — внутрішньою адресою з ключем
+                before = len(app.tg.session.sent)
+                await app.tg.text("/reys_den")
+                await app.tg.text("/reys_den 01.01 05.01")
+                await app.tg.text("/reys_den", who=333)                                        # водієві команда не відповідає
+                said = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage)]
+                assert sum("По водіях" in x for x in said) == 1 and sum("зданих рейсів немає" in x for x in said) == 1
+                r = await app.client.get("/internal/day_digest")
+                assert r.status == 403
+                r = await app.client.get("/internal/day_digest", headers={"X-Sklad-Key": "k" * 40, "X-Forwarded-For": "1.2.3.4"})
+                assert r.status == 404
+                r = await app.client.get("/internal/day_digest", headers={"X-Sklad-Key": "k" * 40})
+                j = await r.json()
+                assert r.status == 200 and j["ok"] and "По водіях" in j["text"] and len(j["rows"]) == 2
+                assert (await app.client.get("/internal/day_digest?date=вчора", headers={"X-Sklad-Key": "k" * 40})).status == 400
+                # пробний рейс власника у зведення не потрапляє
+                await app.call("start", id="demo"); await app.call("vehicle", codes=["AA1111AA"]); await mark_all(app, ME)
+                assert (await app.call("close"))[1]["ok"]
+                assert len(digest.rows()) == 2
+            finally:
+                os.environ.pop("SKLAD_INTERNAL_KEY", None)
+                daily.VEHICLES = {}
+    asyncio.run(go())
+
+
 def test_two_at_once_do_not_erase_each_other():
     """Поки один чекає на 1С, другий відмічає точку: відмітка не губиться. Стара копія рейсу поверх нової не лягає."""
     async def go():

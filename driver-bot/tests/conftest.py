@@ -1,4 +1,10 @@
 """Спільне для всіх тестів."""
+import os
+import time
+
+os.environ["TZ"] = "Europe/Kyiv"        # бот живе за київським часом: день рейсу й день здачі каси мають збігатися о будь-якій годині
+time.tzset()
+
 import sys
 
 import pytest

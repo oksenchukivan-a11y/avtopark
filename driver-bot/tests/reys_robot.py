@@ -19,6 +19,10 @@
 Файл лежить у теці tests/ поруч із текою reys/ — і на сервері, і в репозиторії; шляхи рахуються від нього.
 Теку для звітів можна задати змінною REYS_ROBOT_OUT.
 """
+import os as _os
+import time as _time
+_os.environ.setdefault("TZ", "Europe/Kyiv")   # як на сервері: день рейсу й день здачі каси збігаються о будь-якій годині
+_time.tzset()
 import asyncio, json, os, random, shutil, sys, tempfile, time, traceback
 from datetime import datetime
 
