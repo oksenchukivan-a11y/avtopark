@@ -614,13 +614,12 @@ function firmsHtml(firms, other){
 function dayTxt(d){            // що вже вписано у звіт за день — одним рядком
   if (!d) return "";
   const bits = [];
-  if (d.points) bits.push(`точок ${d.points} · ящиків ${d.boxes}`);      // словами: у підписі кнопки значки зливаються
+  if (d.boxes != null) bits.push(`ящиків ${d.boxes}`);             // словами: у підписі кнопки значки зливаються
   if (d.sent != null || d.received != null) bits.push(`пошта ${d.sent || 0} / ${d.received || 0}`);
   if (d.ok != null) bits.push(d.ok ? "авто в порядку" : "авто: пошкодження");
   return bits.join(" · ");
 }
-const HAND = {bk:"Белки", pk:"Профа"};
-function dayMiss(d){ return (d.manual || []).length && d.hand == null ? "ящики " + (HAND[d.manual[0]] || "") + " ще не вписано" : d.ok == null ? "стан авто ще не вказано" : ""; }
+function dayMiss(d){ return d.boxes == null ? "ящики ще не вписано" : d.ok == null ? "стан авто ще не вказано" : ""; }
 function dayHtml(){            // власник 02.12: звіт за день — окрема кнопка, працює до кінця дня: ящики (Проф і Белка), пошта, авто
   const d = S.cfg.daily && S.rep;
   if (!d) return "";
@@ -691,7 +690,7 @@ function doneRow(st){          // зелений — забрав усе, пом
   const s = st.status, ico = s.cash > 0 ? (s.kind === "paid" ? "🟢" : "🟡") : (s.reason === "acct" ? "💳" : s.kind === "given" ? "⚪" : "🔴");
   const tone = s.cash > 0 ? (s.kind === "paid" ? "grn" : "org") : (s.reason === "acct" ? "org" : s.kind === "given" ? "gry" : "red");
   return `<div class="u-row"><i class="st ${tone}"></i><button class="u-hit" data-a="open" data-i="${st.i}">
-    <div><div class="nm">${ico} ${esc(st.name)}</div><div class="sub">${esc(s.text)}${s.boxes ? ` · 📦 ${s.boxes} ящ.` : ""}${s.by ? ` · 👤 ${esc(s.by)}` : ""}${s.handed ? " · здано" : ""}</div></div>
+    <div><div class="nm">${ico} ${esc(st.name)}</div><div class="sub">${esc(s.text)}${s.by ? ` · 👤 ${esc(s.by)}` : ""}${s.handed ? " · здано" : ""}</div></div>
     <span class="v u-num">${s.cash > 0 ? money(s.cash) : ""}</span></button><span></span></div>`;
 }
 function fold(key, label, n, inner){     // розділ списку, що згортається; стан пам'ятаємо, щоб не закривався після кожної відмітки
@@ -704,7 +703,7 @@ function vList(){
   const pct = t.stops ? Math.round(100 * (t.stops - todo.length) / t.stops) : 100;
   let h = `<div class="u-head"><span class="u-h2">${esc(r.title)}</span></div>
   ${S.cfg.daily && (r.vehicles || []).length ? `<div class="u-tiles"><button class="u-tilebtn" data-a="veh">${carMini(r.vehicles[r.vehicles.length - 1])}<b>${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}</b><small class="u-sub">змінити авто</small></button>
-    <button class="u-tilebtn" data-a="dayrep" data-from="list"><b>📋 Звіт за день</b><small class="u-sub">${S.rep && dayTxt(S.rep) ? esc(dayTxt(S.rep)) : "пошта · авто"}</small></button></div>` : ""}
+    <button class="u-tilebtn" data-a="dayrep" data-from="list"><b>📋 Звіт за день</b><small class="u-sub">${S.rep && dayTxt(S.rep) ? esc(dayTxt(S.rep)) : "ящики · пошта · авто"}</small></button></div>` : ""}
   <div class="u-card"><div class="u-h2">${todo.length ? `Лишилось ${todo.length} з ${t.stops}` : "Усі точки відмічено"}</div>
     <div class="u-track" style="--p:${pct}"><span class="tr">🚚</span><span class="fl">🏁</span></div><div class="u-pbar ${todo.length ? "blu" : "grn"} pos"><i style="width:${pct}%"></i></div>
     <div class="u-tiles"><div class="u-tile"><span class="l">💰 Ще зібрати</span><span class="v">${money(r.left_sum)}</span></div>
@@ -723,10 +722,9 @@ function vCard(){
   const r = S.run, st = stop(), pos = r.order.indexOf(st.i);
   let h = pos >= 0 ? `<div class="u-sub">Точка ${pos + 1} з ${r.order.length}</div><div class="u-pbar blu pos"><i style="width:${100 * (pos + 1) / r.order.length}%"></i></div>` : `<div class="u-sub">Борг без доставки</div>`;
   const ss = st.status;       // угорі — головне про точку: скільки зібрати, а після відмітки — що вийшло
-  const bxs = ss && st.carries && ss.kind !== "back" ? ` · 📦 заніс ${ss.boxes} ${plural(ss.boxes, "ящик", "ящики", "ящиків")}` : "";      // скільки відніс — видно одразу
-  if (ss && ss.cash > 0) h += `<div class="u-big u-grn">${money(ss.cash)}</div><div class="u-mut">✅ забрав${ss.cash < st.due - 0.005 ? " з " + money(st.due) : ""}${bxs}</div>`;
-  else if (ss && st.due > 0 && ss.kind !== "given") h += `<div class="u-big u-red">${money(st.due)}</div><div class="u-mut">🚫 не забрав · ${esc(ss.text)}${bxs}</div>`;
-  else if (st.free && st.due <= 0 || ss) h += `<div class="u-big u-org">Без оплати</div><div class="u-mut">${st.free && !ss ? "так написав менеджер" : esc(ss ? ss.text : "")}${bxs}</div>`;
+  if (ss && ss.cash > 0) h += `<div class="u-big u-grn">${money(ss.cash)}</div><div class="u-mut">✅ забрав${ss.cash < st.due - 0.005 ? " з " + money(st.due) : ""}</div>`;
+  else if (ss && st.due > 0 && ss.kind !== "given") h += `<div class="u-big u-red">${money(st.due)}</div><div class="u-mut">🚫 не забрав · ${esc(ss.text)}</div>`;
+  else if (st.free && st.due <= 0 || ss) h += `<div class="u-big u-org">Без оплати</div><div class="u-mut">${st.free && !ss ? "так написав менеджер" : esc(ss ? ss.text : "")}</div>`;
   else h += `<div class="u-big">${money(st.due)}</div><div class="u-mut">💰 до збору${st.credit ? ` · мінус забране ${money(st.credit)}` : ""}</div>`;
   h += `<div class="u-card"><b class="u-ttl">📍 ${esc(st.name.toUpperCase())}</b>${st.addr ? `<div>${esc(st.addr)}</div>` : ""}
     ${st.comments.map(c => `<div>💬 «${esc(c)}»</div>`).join("")}
@@ -748,14 +746,9 @@ function vCard(){
     const s = st.status;
     h += `<div class="u-card grn"><div class="u-kv"><b>✅ ${esc(s.text)}</b><b>${s.cash > 0 ? money(s.cash) : ""}</b></div>
       ${s.alloc.map(a => `<div class="u-kv"><span>№ ${esc(a.no)}</span><b>${money(a.paid)}${a.paid < a.of - 0.005 ? " з " + money(a.of) : ""}</b></div>`).join("")}</div>`;
-    if (st.carries && s.kind !== "back") h += s.mine
-      ? `<div class="u-card"><div class="u-kv"><b>📦 Ящиків заніс</b><div class="u-step"><button data-a="bxfix" data-d="-1">−</button><b>${s.boxes}</b><button data-a="bxfix" data-d="1">+</button></div></div></div>`
-      : `<div class="u-card"><div class="u-kv"><span>📦 Ящиків заніс</span><b>${s.boxes}</b></div></div>`;
     if (s.by || s.handed) h += `<div class="u-sub">${s.by ? `👤 Відмітив ${esc(s.by)}` : "Відмітив ти"}${s.handed ? " · гроші вже здано в касу" : ""}</div>`;
     if (!r.closed && !s.handed) dock.push(["blue wide", "✏️ Виправити", "fix"]);
   } else {
-    if (st.carries) { if (S.bx == null) S.bx = st.boxes;      // власник 03.12: ящики — на точці; лягають на того, хто її відмітив
-      h += `<div class="u-card"><div class="u-kv"><b>📦 Ящиків заношу</b><div class="u-step"><button data-a="bx" data-d="-1">−</button><b>${S.bx}</b><button data-a="bx" data-d="1">+</button></div></div></div>`; }
     if (st.due > 0) {
       if (st.debt > 0 && st.today > 0) h += `<button class="u-btn left" data-a="today"><span>💵 Тільки сьогоднішнє</span><span>${money(st.today)}</span></button>`;
       h += `<button class="u-btn left" data-a="pick"><span>💵 Інша сума, окремі накладні</span></button>`;
@@ -991,13 +984,12 @@ function parcelsHtml(){        // місце під наступний етап:
 }
 function vDay(){               // власник 02.12: окремо від каси й до кінця дня. Кожен пише своє; можна дописувати
   const p = S.rep || {};
-  if (!S.day) S.day = {boxes: p.hand == null ? "" : String(p.hand), sent: p.sent == null ? "" : String(p.sent), received: p.received == null ? "" : String(p.received), ok: p.ok == null ? null : p.ok, car: p.car || "", desc: p.desc || ""};
+  if (!S.day) S.day = {boxes: p.boxes == null ? "" : String(p.boxes), sent: p.sent == null ? "" : String(p.sent), received: p.received == null ? "" : String(p.received), ok: p.ok == null ? null : p.ok, car: p.car || "", desc: p.desc || ""};
   const d = S.day, cars = p.cars || [];
-  let h = `<div class="u-h2">📋 Звіт за день</div><div class="u-mut">Впиши пошту й стан авто. Можна дописувати до кінця дня.</div>
-    <div class="u-card"><b class="u-ttl">Рахується само — з твоїх точок</b>
-      <div class="u-tiles"><div class="u-tile"><span class="l">📍 Точок</span><span class="v">${p.points || 0}</span></div><div class="u-tile"><span class="l">📦 Ящиків</span><span class="v">${p.boxes || 0}</span></div></div>
+  let h = `<div class="u-h2">📋 Звіт за день</div><div class="u-mut">Можна дописувати до кінця дня. Каса — окремо.</div>
+    <div class="u-card gry"><div class="u-kv"><span>📍 Точок · рахується само</span><b>${p.points || 0}</b></div>
       <div class="u-kv"><span>💵 Зібрав грошей</span><b>${money(p.cash || 0)}</b></div>${p.debt_cash ? `<div class="u-kv"><span class="u-mut">з них боргів</span><b>${money(p.debt_cash)}</b></div>` : ""}</div>
-    ${(p.manual || []).length ? `<div class="u-card" id="c-boxes"><b class="u-ttl">📦 Ящики ${HAND[p.manual[0]] || ""} — впиши сам</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div><div class="u-sub">Тут на точках ящики поки не рахуються.</div></div>` : ""}
+    <div class="u-card" id="c-boxes"><b class="u-ttl">📦 Скільки ящиків розвіз за день?</b><div class="u-inp"><div class="box"><input id="boxes" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.boxes)}"></div></div></div>
     <div class="u-card"><b class="u-ttl">${NP} Пошта</b><div class="u-tiles">
       <div><div class="u-sub">📤 Відправив</div><div class="u-inp"><div class="box"><input id="sent" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.sent)}"></div></div></div>
       <div><div class="u-sub">📥 Отримав</div><div class="u-inp"><div class="box"><input id="received" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(d.received)}"></div></div></div></div></div>
@@ -1055,7 +1047,7 @@ function vDone(){
   let note = "";
   if (d.split && !d.last) note = d.left ? `Ще ${d.left} ${plural(d.left, "точка", "точки", "точок")} у рейсі — він відкритий.` : d.wait && d.wait.length ? `${esc(d.wait.join(", "))} здає свою касу сам.` : "";
   return [`<div class="u-center"><div style="font-size:64px">🏁</div><div class="u-h2">${d.split ? "Свою касу здано" : "Касу здано"}</div><div class="u-big">${money(d.hand)}</div><div class="u-mut">${esc(d.title)}</div>${d.crew && d.crew.length > 1 ? `<div class="u-mut">👥 ${esc(d.crew.join(" + "))}</div>` : ""}${note ? `<div class="u-mut">${note}</div>` : ""}</div>
-    ${rp ? `<button class="u-btn left ${rp.done ? "" : "primary"}" data-a="dayrep" data-from="done"><span><b>📋 Звіт за день</b><br><span class="u-sub" style="font-weight:500${rp.done ? "" : ";color:inherit;opacity:.85"}">${esc([dayTxt(rp), dayMiss(rp)].filter(Boolean).join(" · ") || "пошта · авто")}</span></span></button>` : ""}
+    ${rp ? `<button class="u-btn left ${rp.done ? "" : "primary"}" data-a="dayrep" data-from="done"><span><b>📋 Звіт за день</b><br><span class="u-sub" style="font-weight:500${rp.done ? "" : ";color:inherit;opacity:.85"}">${esc([dayTxt(rp), dayMiss(rp)].filter(Boolean).join(" · ") || "ящики · пошта · авто")}</span></span></button>` : ""}
     ${d.firms ? `<div class="u-grp">Ще на сьогодні</div>` + firmsHtml(d.firms, true) : ""}`, [["go", "Готово", "exit"]]];
 }
 function vShut(){ return [`<div class="u-center"><div style="font-size:56px">🌙</div><p class="u-h2">${esc(S.shut)}</p></div>`, []]; }
@@ -1088,7 +1080,7 @@ function go(scr, i){ S.scr = scr; if (i != null) S.i = +i; render(); }
 
 /* ---------- дії ---------- */
 async function mark(act, args, msg){
-  const j = await api(act, Object.assign({i:S.i, boxes:stop().carries ? (S.bx == null ? stop().boxes : S.bx) : 0}, args));
+  const j = await api(act, Object.assign({i:S.i}, args));
   if (j) { buzz("success"); toast(msg || "Записано"); go("list"); } else render(true);
 }
 const A = {
@@ -1110,7 +1102,7 @@ const A = {
     render(true);
   },
   fold: d => { S.open[d.k] = !S.open[d.k]; render(true); },
-  open: async d => { S.i = +d.i; S.sel = []; S.sum = ""; S.bx = null; const st = stop(); if (st.where !== "skip") { await api("open", {i:S.i}); go("card"); } },
+  open: async d => { S.i = +d.i; S.sel = []; S.sum = ""; const st = stop(); if (st.where !== "skip") { await api("open", {i:S.i}); go("card"); } },
   who: d => { $("sheet").innerHTML = whoSheet(S.run.stops[+d.i]); },
   unsheet: () => { $("sheet").innerHTML = ""; },
   nophone: d => toast(d.n ? `Телефону ще немає: ${d.n}` : "Менеджера цієї точки в 1С не знайдено"),
@@ -1118,8 +1110,6 @@ const A = {
   all: () => mark("all"),
   today: () => mark("today"),
   given: () => mark("given"),
-  bx: d => { S.bx = Math.max(0, Math.min(200, (S.bx == null ? stop().boxes : S.bx) + +d.d)); render(true); },
-  bxfix: async d => { const n = Math.max(0, Math.min(200, stop().status.boxes + +d.d)); if (n !== stop().status.boxes) { await api("boxes", {i:S.i, n}); render(true); } },
   fix: async () => { if (await api("fix", {i:S.i})) { toast("Відмітку знято"); render(); } },
   pick: () => { S.sel = []; S.sum = ""; go("pick"); },
   tick: d => { const k = +d.k; S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : S.sel.concat(k); updPick(); },

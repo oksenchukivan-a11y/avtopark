@@ -145,14 +145,6 @@ def _stop(run, a, free=False, look=False):
     return st
 
 
-def _boxes(st, a, run):
-    """Ящики, які водій заніс на цю точку, — разом із відміткою (власник 03.12: хто відмітив, тому й рахується)."""
-    try:
-        return engine.set_boxes(st, a.get("boxes"), engine.counts_boxes(run))
-    except ValueError as e:
-        raise Bad(str(e)) from None
-
-
 def _money(v):
     try:
         v = round(float(str(v).replace(" ", "").replace(" ", "").replace(",", ".")), 2)
@@ -384,7 +376,7 @@ def _quick(fn, name):
         run_id, run = _run(uid)
         st = _stop(run, a, free=True)
         fn(st, uid)
-        store.log(run_id, uid, name, stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a, run))
+        store.log(run_id, uid, name, stop=st["name"], cash=st["status"]["cash"])
         store.save(run_id, run)
         return {}
     return act
@@ -401,7 +393,7 @@ async def a_pick(uid, a):
     if not ks or ks[0] < 0 or ks[-1] >= len(pay):
         raise Bad("Вибери хоча б одну накладну")
     engine.pay(st, uid, [(pay[k]["ref"], pay[k]["sum"]) for k in ks], note="окремі накладні")
-    store.log(run_id, uid, "part", stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a, run))
+    store.log(run_id, uid, "part", stop=st["name"], cash=st["status"]["cash"])
     store.save(run_id, run)
     return {}
 
@@ -410,7 +402,7 @@ async def a_amount(uid, a):
     run_id, run = _run(uid)
     st = _stop(run, a, free=True)
     engine.pay_amount(st, uid, _money(a.get("sum")))
-    store.log(run_id, uid, "amount", stop=st["name"], cash=st["status"]["cash"], boxes=_boxes(st, a, run))
+    store.log(run_id, uid, "amount", stop=st["name"], cash=st["status"]["cash"])
     store.save(run_id, run)
     return {}
 
@@ -432,7 +424,6 @@ async def a_none(uid, a):
         engine.mark_none(st, uid, reason, left=reason != "closed")
         store.log(run_id, uid, "none", stop=st["name"], reason=reason)
     returns.sync(uid, run_id, run, st, trial=uid in hd.trial_ids())      # товар не залишив — складу одразу
-    _boxes(st, a, run)
     store.save(run_id, run)
     return {}
 
@@ -596,34 +587,9 @@ async def zabir_photo(request: web.Request):
     return web.FileResponse(path, headers={"Content-Type": "image/jpeg", "Cache-Control": "no-store"})
 
 
-async def a_boxes(uid, a):
-    """Виправити ящики на своїй відміченій точці, не знімаючи відмітки. Можна й після здачі каси: грошей це не чіпає."""
-    run_id, run = _run(uid)
-    st = _stop(run, a, look=True)
-    s = st.get("status")
-    if not s or s.get("by") != uid:
-        raise Bad("Ящики виправляє той, хто відмітив точку")
-    was = s.get("boxes")
-    if not engine.counts_boxes(run):
-        raise Bad("У цьому маршруті ящики пишуться у звіті за день")
-    now = _boxes(st, {"boxes": a.get("n")}, run)
-    store.log(run_id, uid, "boxes", stop=st["name"], was=was, now=now)
-    store.save(run_id, run)
-    if daily.enabled():
-        daily.recount(run_id, run, team_of(uid, run))
-        daily.start_push(uid)
-    return {}
-
-
-def manual_firms(uid):
-    """Фірми сьогоднішніх рейсів людини, де ящики на точках не рахуються: їх вона вписує від руки у звіті за день."""
-    return sorted({run.get("firm") or "pk" for _, run, _ in store.runs_today(uid)
-                   if not (run.get("demo") or run.get("snap")) and not engine.counts_boxes(run)})
-
-
 def day_tally(uid):
-    """Що людині набігло за сьогодні в усіх її справжніх рейсах: точки, ящики, зібрані гроші й борги. Рахується само."""
-    out = {"points": 0, "boxes": 0, "cash": 0.0, "debt_cash": 0.0}
+    """Що людині набігло за сьогодні в усіх її справжніх рейсах: точки, зібрані гроші й борги. Рахується само."""
+    out = {"points": 0, "cash": 0.0, "debt_cash": 0.0}
     for _, run, _ in store.runs_today(uid):
         if run.get("demo") or run.get("snap"):
             continue
@@ -762,7 +728,7 @@ async def a_skip(uid, a):
 
 
 async def a_day(uid, a):
-    """Звіт за день (власник 02.12): окремо від каси й до кінця дня — ящики за день (і Профа, і Белки), пошта, стан авто.
+    """Звіт за день (власник 02.12): окремо від каси й до кінця дня — ящики за день одним числом, пошта, стан авто.
     Кожен пише своє; дописувати й виправляти можна, чинне останнє. Кожне збереження — в журнал."""
     if not daily.enabled():
         raise Bad("Звіт за день ще не ввімкнено")
@@ -773,7 +739,7 @@ async def a_day(uid, a):
     run_id, run = store.open_run(uid)
     test = trial or bool(run and (run.get("demo") or run.get("snap")) and not daily.cars_today(uid, real=True))
     try:
-        rec, fresh, _ = daily.day_save(uid, a.get("daily"), test=test, cars=cars, manual=bool(manual_firms(uid)))
+        rec, fresh, _ = daily.day_save(uid, a.get("daily"), test=test, cars=cars)
     except ValueError as e:
         raise Bad(str(e)) from None
     store.log(run_id or 0, uid, "day", **rec)
@@ -1043,7 +1009,7 @@ async def after_close(uid, run, who, full=None, team=None, split=False, gone=Non
 ACTIONS = {"state": a_state, "menu": a_menu, "start": a_start, "leave": a_leave, "assign": a_assign, "open": a_open,
            "all": _quick(engine.pay_all, "all"), "today": _quick(engine.pay_today, "tod"),
            "given": _quick(engine.mark_given, "gv"), "pick": a_pick, "amount": a_amount, "none": a_none,
-           "fix": a_fix, "boxes": a_boxes, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,
+           "fix": a_fix, "noload": a_noload, "noload_undo": a_noload_undo, "dispute": a_dispute, "dispute_undo": a_dispute_undo,
            "zabir_items": a_zabir_items, "zabir_take": a_zabir_take, "zabir_undo": a_zabir_undo, "items": a_items, "problem": a_problem, "other": a_other, "expense": a_expense,
            "expense_del": a_expense_del, "close": a_close, "vehicle": a_vehicle,
            "day": a_day, "parcels": a_parcels, "rating": a_rating, "note": a_note, "skip": a_skip}
@@ -1113,10 +1079,9 @@ async def answer(act, fn, uid, args, name):
             run.setdefault("firm", onec.firm())
         out["run"] = view.run_view(run, uid, team_of(uid, run)) if run else None
     if daily.enabled():                                   # звіт за день — окрема кнопка: що вже вписано
-        out["day"] = daily.day_view(uid, pair=bool(mates(uid)), manual=manual_firms(uid))
+        out["day"] = daily.day_view(uid, pair=bool(mates(uid)))
         if out["day"]:
-            t = day_tally(uid)                            # точки, ящики й гроші рахуються самі — у звіті їх лише видно
-            out["day"].update(t, boxes=t["boxes"] + (out["day"]["hand"] or 0))
+            out["day"].update(day_tally(uid))             # точки й гроші рахуються самі — у звіті їх лише видно
     if out.get("run"):                                    # плашка «Пробно»: навчальний, знімок або рейс власника по справжній путівці
         out["run"]["trial"] = bool(out["run"].get("trial") or uid in hd.trial_ids())
     if out.get("done"):

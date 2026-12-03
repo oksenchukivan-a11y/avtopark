@@ -321,10 +321,7 @@ def my_totals(run, uid, team):
 # ---------- рахунок кожному водієві (власник 03.12) ----------
 # «Той, хто взяв цю точку, здав цю точку, — на того вона і лягає: штуки, гроші і так далі». Без «навпіл»: усе, що
 # зроблено на точці, зараховується тому, хто її відмітив. Власникові потрібен рахунок по кожному водієві — скільки
-# точок, скільки ящиків заніс, скільки грошей і скільки боргів зібрав, — щоб далі будувати на цьому показники.
-
-BOX_MAX = 200
-
+# точок, скільки грошей і скільки боргів зібрав, — щоб далі будувати на цьому показники. Ящики поки пишуть самі.
 
 def final_by(run):
     """Хто здав останню касу рейсу (йому зараховуються відмітки не з екіпажу). None — рейс іще не закрито."""
@@ -332,60 +329,18 @@ def final_by(run):
     return hs[-1].get("by") if hs and hs[-1].get("last") else None
 
 
-def box_firms():
-    """Фірми, де ящики рахуються на точках. Власник 03.12: «зараз на одній фірмі запустимо, я тестую» — це Проф;
-    у Белки ящики поки пишуть від руки, одним числом у звіті за день. Перелік — змінною REYS_BOX_FIRMS."""
-    return {x.strip() for x in os.environ.get("REYS_BOX_FIRMS", "pk").split(",") if x.strip()}
-
-
-def counts_boxes(run) -> bool:
-    return bool(run.get("demo") or run.get("snap")) or (run.get("firm") or "pk") in box_firms()
-
-
-def carries(st) -> bool:
-    """На точку сьогодні їде товар (є що заносити) — тоді на ній питаємо ящики."""
-    return bool(riding(st))
-
-
-def box_default(st) -> int:
-    """Скільки ящиків ставимо, якщо водій не міняв: число з путівки 1С, коли склад його заповнив, інакше один."""
-    if not carries(st):
-        return 0
-    plan = int(round(st.get("boxes_plan") or 0))
-    return plan if 0 < plan <= BOX_MAX else 1
-
-
-def set_boxes(st, n=None, auto=True):
-    """Ящики, занесені на точку. Товар не залишив або нічого не віз — нуль; фірма, де ящики пишуть від руки (auto=False), —
-    теж нуль. Кидає ValueError з текстом для водія."""
-    s = st["status"]
-    if not auto or not carries(st) or s.get("kind") == "back":
-        s["boxes"] = 0
-        return 0
-    if n in (None, ""):
-        n = box_default(st)
-    try:
-        n = int(str(n).strip())
-    except (TypeError, ValueError):
-        raise ValueError("Ящики: потрібне число") from None
-    if not 0 <= n <= BOX_MAX:
-        raise ValueError(f"Ящики: число від 0 до {BOX_MAX}")
-    s["boxes"] = n
-    return n
-
-
 def tally(run, uid, team):
-    """Що зараховано людині в цьому рейсі: точки, ящики, зібрані гроші й окремо борги (скільки треба було і скільки взяв).
+    """Що зараховано людині в цьому рейсі: точки, зібрані гроші й окремо борги (скільки треба було і скільки взяв).
+    Ящики сюди не входять: власник 03.12 лишив їх як є — одне число за день, яке водій пише сам у звіті за день.
     Точка — того, хто її відмітив; відмітки не з екіпажу — тому, хто здав останню касу."""
-    closer, auto = final_by(run), counts_boxes(run)
-    t = {"points": 0, "boxes": 0, "cash": 0.0, "cash_due": 0.0, "debt_cash": 0.0, "debt_due": 0.0}
+    closer = final_by(run)
+    t = {"points": 0, "cash": 0.0, "cash_due": 0.0, "debt_cash": 0.0, "debt_due": 0.0}
     for st in run["stops"]:
         s = st.get("status")
         if not s or not (s.get("by") == uid or (s.get("by") not in team and closer == uid)):
             continue
         old = [a for a in s.get("alloc") or [] if a.get("old")]
         t["points"] += 1
-        t["boxes"] += s["boxes"] if "boxes" in s else (0 if s.get("kind") == "back" or not auto else box_default(st))
         t["cash"] += s.get("cash") or 0
         t["cash_due"] += s.get("due") or 0
         t["debt_cash"] += sum(a.get("paid") or 0 for a in old)
