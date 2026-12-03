@@ -1,5 +1,4 @@
 """Склейка з Telegram (aiogram 3). Один екран на рейс: повідомлення переписується, стрічка не росте."""
-import asyncio
 import json
 import logging
 import os
@@ -9,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.filters import Command, CommandObject, ExceptionTypeFilter, StateFilter
+from aiogram.filters import Command, CommandObject, ExceptionTypeFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, ErrorEvent, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
@@ -1212,63 +1211,3 @@ async def on_stale(event: ErrorEvent):
         except TelegramBadRequest:
             pass
     return True
-
-
-# ---------- правки водіїв: текст і голос, які водій пише боту, — у чергу (власник 03.12) ----------
-# «Якщо водій якісь коригування робить, надиктовує — якось це треба відслідковувати в автоматичному режимі».
-# Бот і так отримує кожне повідомлення одразу; тут він складає їх у таблицю правок із позначкою «нове» (done=0),
-# а той, хто веде бота, забирає чергу, коли в ній щось є, — без постійного перегляду чатів.
-# Вмикається REYS_DRIVER_NOTES=1. Ці два обробники стоять останніми й ловлять лише те, що не є командою і не є
-# відповіддю в розпочатому діалозі бота (StateFilter(None)); роутер reys при цьому має бути підключений останнім.
-
-def notes_on() -> bool:
-    return os.environ.get("REYS_DRIVER_NOTES") == "1"
-
-
-def _from_driver(m) -> bool:
-    return bool(notes_on() and m.chat.type == "private" and m.from_user and m.from_user.id in TESTERS and m.from_user.id != ADMIN)
-
-
-def queue_note(kind, tg_id, text, file=""):
-    """Рядок у таблицю правок: kind driver_text / driver_voice, хто написав, текст (для голосу — розшифровка, щойно буде)."""
-    from . import web
-    t = web.notes_table()
-    with store.db() as c:
-        c.execute(f"CREATE TABLE IF NOT EXISTS {t}(id INTEGER PRIMARY KEY, ts TEXT, kind TEXT, screen TEXT, "
-                  f"text TEXT, file TEXT, done INTEGER DEFAULT 0)")
-        if "tg_id" not in {r["name"] for r in c.execute(f"PRAGMA table_info({t})")}:
-            c.execute(f"ALTER TABLE {t} ADD COLUMN tg_id INTEGER")
-        return c.execute(f"INSERT INTO {t}(ts, kind, screen, text, file, done, tg_id) VALUES(?,?,?,?,?,0,?)",
-                         (store.now(), kind, "", text, file, tg_id)).lastrowid
-
-
-async def fetch_voice(bot, voice, path):
-    """Забирає голосове з Telegram у файл."""
-    f = await bot.get_file(voice.file_id)
-    await bot.download_file(f.file_path, destination=path)
-
-
-@router.message(StateFilter(None), F.text, lambda m: _from_driver(m) and not m.text.startswith("/") and len(m.text.strip()) >= 3)
-async def msg_driver_text(m: Message):
-    queue_note("driver_text", m.from_user.id, " ".join(m.text.split())[:2000])
-    sent(await m.answer("✅ Записав, передам."))
-
-
-@router.message(StateFilter(None), F.voice, _from_driver)
-async def msg_driver_voice(m: Message):
-    from . import web
-    if (m.voice.file_size or 0) > web.VOICE_MAX or (m.voice.duration or 0) > 180:
-        return sent(await m.answer("Запис задовгий. Скажи коротше — до трьох хвилин."))
-    os.makedirs(web.voice_dir(), exist_ok=True)
-    fname = f"{datetime.now():%Y%m%d-%H%M%S}-d{m.from_user.id % 10000:04d}-{m.message_id}.ogg"
-    path = os.path.join(web.voice_dir(), fname)
-    try:
-        await fetch_voice(m.bot, m.voice, path)
-    except Exception as e:
-        log.warning("reys: голосове водія не забрано: %s", e)
-        return sent(await m.answer("Не вдалося зберегти запис. Спробуй ще раз або напиши текстом."))
-    note_id = queue_note("driver_voice", m.from_user.id, "", fname)
-    task = asyncio.get_running_loop().create_task(web.recognize(note_id, path))     # розпізнавання — слідом, водій не чекає
-    daily.TASKS.add(task)
-    task.add_done_callback(daily.TASKS.discard)
-    sent(await m.answer("✅ Записав, передам."))
