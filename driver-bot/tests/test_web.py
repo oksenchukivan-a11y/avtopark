@@ -1254,6 +1254,50 @@ def test_runs_left_open_from_a_past_day():
     asyncio.run(go())
 
 
+def test_driver_messages_are_queued_for_whoever_runs_the_bot():
+    """Власник 03.12: правки водіїв (текст і голос боту) складаються в чергу самі — їх не треба вишукувати в чатах.
+    Команди, повідомлення власника й усе, що прийшло при вимкненому прапорці, у чергу не йдуть."""
+    import datetime as dt
+    from aiogram.types import Chat, Message, Update, Voice
+
+    async def go():
+        async with Drivers() as app:
+            notes = lambda: [dict(r) for r in store.db().__enter__().execute(f"SELECT * FROM {web.notes_table()} ORDER BY id")] \
+                if store.db().__enter__().execute("SELECT 1 FROM sqlite_master WHERE name=?", (web.notes_table(),)).fetchone() else []      # noqa: E731
+            await app.tg.text("у мене висять учорашні накладні", who=333)                # прапорець вимкнено — нічого не ловимо
+            assert notes() == []
+            os.environ["REYS_DRIVER_NOTES"] = "1"
+            keep = handlers.fetch_voice
+            try:
+                before = len(app.tg.session.sent)
+                await app.tg.text("  у мене висять   учорашні накладні ", who=333)
+                await app.tg.text("/reys", who=333)                                       # команда — не правка
+                await app.tg.text("ок", who=333)                                          # два знаки — не правка
+                await app.tg.text("перевірка від власника")                               # власник пише правки своїм шляхом
+                got = notes()
+                assert [(n["kind"], n["tg_id"], n["text"], n["done"]) for n in got] == [("driver_text", 333, "у мене висять учорашні накладні", 0)]
+                said = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == 333]
+                assert sum("Записав" in t for t in said) == 1
+
+                async def fake(bot, voice, path):                                         # замість Telegram — файл на диск
+                    open(path, "wb").write(b"OggS" + b"0" * 900)
+                handlers.fetch_voice = fake
+                app.tg.uid += 1
+                v = Message(message_id=app.tg.uid, date=dt.datetime.now(), chat=Chat(id=444, type="private"), from_user=app.tg.user(444),
+                            voice=Voice(file_id="V1", file_unique_id="v1", duration=12, file_size=4000))
+                await app.tg.dp.feed_update(app.tg.bot, Update(update_id=app.tg.uid, message=v))
+                long = Message(message_id=app.tg.uid + 1, date=dt.datetime.now(), chat=Chat(id=444, type="private"), from_user=app.tg.user(444),
+                               voice=Voice(file_id="V2", file_unique_id="v2", duration=900, file_size=4000))
+                await app.tg.dp.feed_update(app.tg.bot, Update(update_id=app.tg.uid + 1, message=long))
+                got = notes()
+                assert [(n["kind"], n["tg_id"]) for n in got] == [("driver_text", 333), ("driver_voice", 444)]
+                assert got[1]["file"].endswith(".ogg") and os.path.isfile(os.path.join(web.voice_dir(), got[1]["file"])) and got[1]["done"] == 0
+            finally:
+                handlers.fetch_voice = keep
+                os.environ.pop("REYS_DRIVER_NOTES", None)
+    asyncio.run(go())
+
+
 def test_two_at_once_do_not_erase_each_other():
     """Поки один чекає на 1С, другий відмічає точку: відмітка не губиться. Стара копія рейсу поверх нової не лягає."""
     async def go():
