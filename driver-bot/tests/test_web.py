@@ -1221,6 +1221,39 @@ def test_crew_of_two_shares_one_run_but_each_hands_own_cash():
     asyncio.run(go())
 
 
+def test_runs_left_open_from_a_past_day():
+    """Жива вада 03.12: порожній учорашній рейс висів у водія. Рейс минулого дня без відміток закривається сам;
+    з відмітками (касу не здано) — лишається, водій бачить червону позначку, власник дізнається один раз."""
+    async def go():
+        async with Drivers() as app:
+            store.set_name(333, "Перший")
+            past = lambda: store.db().__enter__().execute("UPDATE reys_runs SET created_at='2020-01-01T10:54:00', day='2020-01-01' WHERE status='open'").connection.commit()   # noqa: E731
+            await app.call("assign", id="1c:" + SHEET, to=333)
+            assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["run"]["stale"] == ""
+            past()                                                        # учора відкрив і нічого не відмітив
+            j = (await app.call("state", who=333))[1]
+            assert j["run"] is None and runs_count() == 0 and runs_count("dropped") == 1
+            assert [x["id"] for x in j["menu"]["sheets"]][0] == "1c:" + SHEET                    # путівку можна взяти знову
+            # з відмітками: гроші не здано — рейс не зникає
+            assert (await app.call("start", who=333, id="1c:" + SHEET))[1]["ok"]
+            assert (await app.call("all", who=333, i=0))[1]["ok"]
+            past()
+            before = len(app.tg.session.sent)
+            j = (await app.call("state", who=333))[1]
+            assert j["run"] and j["run"]["stale"] == "01.01" and runs_count() == 1
+            assert (await app.call("state", who=333))[1]["run"]["stale"] == "01.01"
+            told = [m.text for m in app.tg.session.sent[before:] if isinstance(m, SendMessage) and m.chat_id == ME]
+            assert len(told) == 1 and "Рейс за 01.01 не здано" in told[0] and "Перший" in told[0] and "1 501" in told[0]
+            await mark_all(app, 333)
+            assert (await app.call("close", who=333))[1]["ok"] and runs_count("closed") == 1         # касу здає як звичайно
+            # пробний рейс власника з минулого дня прибирається й з відмітками
+            await app.call("start", id="1c:" + OTHER)
+            await app.call("all", i=0)
+            past()
+            assert (await app.call("state"))[1]["run"] is None and runs_count() == 0
+    asyncio.run(go())
+
+
 def test_two_at_once_do_not_erase_each_other():
     """Поки один чекає на 1С, другий відмічає точку: відмітка не губиться. Стара копія рейсу поверх нової не лягає."""
     async def go():

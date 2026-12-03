@@ -57,6 +57,9 @@ def trial_ids() -> set:
     return ({ADMIN} if ADMIN else set()) | ids_from_env("REYS_PREVIEW")
 
 
+store.TRIAL = trial_ids                 # пробні рейси власника з минулих днів прибираються самі
+
+
 CREW_MAX = 2                 # рішення власника 27.11: путівку везе екіпаж з одного-двох водіїв; каса й звіт у кожного свої (02.12)
 
 

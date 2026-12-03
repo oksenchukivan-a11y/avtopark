@@ -1078,6 +1078,21 @@ async def answer(act, fn, uid, args, name):
         if run:
             run.setdefault("firm", onec.firm())
         out["run"] = view.run_view(run, uid, team_of(uid, run)) if run else None
+        if run:
+            out["run"]["stale"] = old = store.stale(run_id, run)      # рейс минулого дня, касу не здано — червона позначка
+            if old and not run.get("stale_told") and uid not in hd.trial_ids():
+                run["stale_told"] = True                  # власникові — один раз
+                try:
+                    store.save(run_id, run)
+                    t = engine.my_totals(run, uid, team_of(uid, run))
+                    if STATE["bot"] and hd.ADMIN and hd.ADMIN != uid:
+                        who = store.known_people().get(uid) or name or str(uid)
+                        await STATE["bot"].send_message(hd.ADMIN, f"⚠️ <b>Рейс за {old} не здано</b>: {who} · {out['run']['title']}, "
+                                                                  f"у касі {engine.money(t['hand'])}", parse_mode="HTML")
+                except store.Stale:
+                    pass
+                except Exception as e:
+                    log.warning("reys: про нездану касу минулого дня не повідомлено: %s", e)
     if daily.enabled():                                   # звіт за день — окрема кнопка: що вже вписано
         out["day"] = daily.day_view(uid, pair=bool(mates(uid)))
         if out["day"]:

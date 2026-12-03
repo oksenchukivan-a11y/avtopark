@@ -90,12 +90,42 @@ def get(run_id):
     return _load(r) if r else None
 
 
+TRIAL = lambda: ()               # noqa: E731 — чиї рейси пробні (власник); задає handlers
+
+
+def sweep(today=None):
+    """Рейси, які лишились відкритими з минулих днів (жива вада 03.12: порожній учорашній рейс висів у водія, доки він
+    не відкрив іншу путівку тієї ж фірми). Без відміток — закриваємо тихо: у них нема ні грошей, ні роботи. Навчальні,
+    знімки й пробні рейси власника — теж, з відмітками чи без. Справжній рейс з відмітками не чіпаємо: у ньому каса,
+    яку не здано, — його водій бачить із червоною позначкою (stale)."""
+    day = str(today or datetime.now().date())
+    with db() as c:
+        rows = c.execute("SELECT id, tg_id, data, ver FROM reys_runs WHERE status='open' AND substr(created_at, 1, 10)<? "
+                         "AND COALESCE(day, '')<?", (day, day)).fetchall()
+    trial = set(TRIAL())
+    for r in rows:
+        run = _load(r)
+        if run.get("demo") or run.get("snap") or r["tg_id"] in trial or not engine.has_marks(run):
+            drop(r["id"])
+            log(r["id"], 0, "stale_drop", day=run.get("day", ""))
+
+
+def stale(run_id, run=None, today=None):
+    """«ДД.ММ», якщо це рейс минулого дня, який досі відкритий (каса не здана); інакше порожньо."""
+    day = str(today or datetime.now().date())
+    with db() as c:
+        r = c.execute("SELECT created_at, day FROM reys_runs WHERE id=?", (run_id,)).fetchone()
+    made, d = ((r["created_at"] or "")[:10], str(r["day"] or "")) if r else ("", "")
+    return f"{d[8:10]}.{d[5:7]}" if made and made < day and d and d < day else ""
+
+
 def open_run(tg_id):
     """Рейс, у якому людина зараз працює. Екіпаж їде одним рейсом: його відкрив один, а бачать і відмічають обидва.
     Свій справжній рейс із відмітками важливіший (у ньому гроші, які ще не здано), далі свій справжній,
     далі рейс, який відкрив напарник, або свій навчальний — той, що відкрито пізніше.
     Навчальний рейс справжнього не заступає ніколи, скільки б у ньому не наклацали (живий запуск 30.11).
     У кожної фірми свій рейс: водій може везти з двох складів одразу, і каса в них окрема."""
+    sweep()
     with db() as c:
         rows = c.execute(
             "SELECT id, tg_id, sheet_ref, data, ver FROM reys_runs WHERE status='open' AND COALESCE(firm, 'pk')=?2 AND "
@@ -118,6 +148,7 @@ def open_run(tg_id):
 
 def other_open(tg_id):
     """Справжні відкриті рейси цієї людини в інших фірмах (свої або екіпажу): [(номер, рейс)]. Навчальні не рахуються."""
+    sweep()
     with db() as c:
         rows = c.execute(
             "SELECT id, data, ver FROM reys_runs WHERE status='open' AND COALESCE(firm, 'pk')<>?2 AND "
@@ -131,6 +162,7 @@ def runs_today(tg_id, day=None):
     """Рейси людини за сьогодні в усіх фірмах — відкриті й ті, що закрито сьогодні: [(номер, рейс, чи відкритий)].
     Пробний рейс власника по чужій путівці сюди не потрапляє."""
     day = str(day or datetime.now().date())
+    sweep()
     with db() as c:
         rows = c.execute(
             "SELECT id, status, data, ver, firm FROM reys_runs WHERE (status='open' OR (status='closed' AND substr(closed_at, 1, 10)=?2)) "

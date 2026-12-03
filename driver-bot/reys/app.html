@@ -570,7 +570,7 @@ function vMenu(){
   const m = S.menu || {sheets:[]};
   let h = `<div class="u-head"><span class="u-h1">🚚 Рейс</span></div>` + firmsHtml(m.firms) + dayHtml();   // звіт за день — угорі, окремо від каси
   if (m.locked)          // у рейсі вже є гроші чи відмітки — його не можна загубити
-    return [h + `<div class="u-card red"><b>У тебе відкритий рейс з відмітками.</b><div>Спершу здай у ньому касу.</div></div>`, [["back wide", "← До рейсу", "list"]]];
+    return [h + `<div class="u-card red"><b>${S.run && S.run.stale ? `Рейс за ${esc(S.run.stale)} не здано.` : "У тебе відкритий рейс з відмітками."}</b><div>Спершу здай у ньому касу.</div></div>`, [["back wide", "← До рейсу", "list"]]];
   if (S.run) {               // власник 28.11: «не зрозумів» — кажемо, що саме станеться і що натиснути
     if (m.firms && m.firms.length > 1) h += `<button class="u-btn left" data-a="go" data-to="list"><span><b>Продовжити рейс</b><br><span class="u-sub" style="font-weight:500">${esc(S.run.title)}</span></span></button>`;
     const marked = S.run.stops.some(x => x.status) || S.run.expenses.length > 0 || S.run.stops.some(x => x.probs.length);
@@ -704,6 +704,7 @@ function vList(){
   let h = `<div class="u-head"><span class="u-h2">${esc(r.title)}</span></div>
   ${S.cfg.daily && (r.vehicles || []).length ? `<div class="u-tiles"><button class="u-tilebtn" data-a="veh">${carMini(r.vehicles[r.vehicles.length - 1])}<b>${esc(carName(r.vehicles[r.vehicles.length - 1]))}${r.vehicles.length > 1 ? ` (+${r.vehicles.length - 1})` : ""}</b><small class="u-sub">змінити авто</small></button>
     <button class="u-tilebtn" data-a="dayrep" data-from="list"><b>📋 Звіт за день</b><small class="u-sub">${S.rep && dayTxt(S.rep) ? esc(dayTxt(S.rep)) : "ящики · пошта · авто"}</small></button></div>` : ""}
+  ${r.stale ? `<div class="u-card red"><div><b>Рейс за ${esc(r.stale)} не здано.</b> Здай касу.</div></div>` : ""}
   <div class="u-card"><div class="u-h2">${todo.length ? `Лишилось ${todo.length} з ${t.stops}` : "Усі точки відмічено"}</div>
     <div class="u-track" style="--p:${pct}"><span class="tr">🚚</span><span class="fl">🏁</span></div><div class="u-pbar ${todo.length ? "blu" : "grn"} pos"><i style="width:${pct}%"></i></div>
     <div class="u-tiles"><div class="u-tile"><span class="l">💰 Ще зібрати</span><span class="v">${money(r.left_sum)}</span></div>
