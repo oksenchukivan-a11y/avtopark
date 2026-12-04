@@ -74,7 +74,7 @@ async def proposal(day: date):
     try:                                                           # перенесені, про які путівки не розповіли, — із заявок
         for it in await tail.postponed(day, have):
             tail.wait(it, day, it["tail_from"])                    # щоб рейс потім дописав її як перенесену
-            extra.append(dict(it, why="moved"))
+            extra.append(dict(it, why="moved", due=day.isoformat()))
             have.add(it["ref"])
     except onec.OneCError as e:
         log.warning("reys: пропозиція складу — перенесені із заявок не прочитано: %s", e)
@@ -98,8 +98,23 @@ async def proposal(day: date):
         st = by.setdefault(it["key"], {"key": it["key"], "client_ref": it["key"], "name": it["name"], "addr": it.get("addr", ""),
                                        "manager": it.get("manager", ""), "inv": [], "debt": 0.0, "debts": None,
                                        "why": it["why"], "sheet": "", "where": "Суми · місто"})
-        st["inv"].append(dict(_inv(it), why=it["why"], **{"from": it.get("tail_from", "")}))
-    return {"sheets": sheets, "stops": stops + list(by.values())}
+        # жива вада 04.12: перенесені «на п'ятницю» в п'ятницю склад мав дописувати сам — і не дописав. Тепер перенесена
+        # саме на цей день стоїть у списку вже з галочкою (checked): склад знімає зайве, а не шукає, що додати.
+        # «св + дата» лишається без галочки — це вирішує начальник складу.
+        tick = it["why"] == "moved" and it.get("due") == day.isoformat() and not it.get("check")
+        st["inv"].append(dict(_inv(it), why=it["why"], checked=tick, **{"from": it.get("tail_from", "")}))
+        st["checked"] = bool(st.get("checked") or tick)
+    stops += list(by.values())
+    same = {}
+    for st in stops:                                              # різні клієнти з однаковою назвою (жива вада 04.12) —
+        same.setdefault(" ".join(st["name"].split()).casefold(), set()).add(st["key"])     # у списку складу їх не розрізнити
+    for st in stops:
+        if len(same[" ".join(st["name"].split()).casefold()]) > 1:
+            hint = st.get("addr") or st.get("manager") or ""
+            st["name_raw"] = st["name"]
+            if hint:
+                st["name"] = f"{st['name']} · {hint}"
+    return {"sheets": sheets, "stops": stops}
 
 
 def _reply(data, status=200):
@@ -244,6 +259,16 @@ async def apply(run, appr, live=False):
             inv["tags"] = sorted(tg)
         build.classify(st)
     added = tail.add(run, items)
+    if tail.is_city(run.get("where")):
+        # Жива вада 04.12: накладна, перенесена на сьогодні, якої склад не погодив, у рейс не потрапляла взагалі — у водія
+        # лишався тільки рядок боргу на її суму, і він шукав доставку, якої «немає». Тепер вона є в точці клієнта з позначкою
+        # «склад сьогодні не відвантажує», а з боргу її суму прибрано: за товар, якого не привезли, грошей не просимо.
+        from . import handlers as hd
+        done, _ = tail.past(hd.trial_ids())
+        now_have = {i["ref"] for s in run["stops"] for i in s["inv"]}
+        left = [dict(it, tags=sorted(set(it.get("tags") or []) | ({"HOLD"} if not set(it.get("tags") or []) & {"SV", "NP"} else set())))
+                for it in tail.waits_for(run["day"]) if it["ref"] not in allow and it["ref"] not in now_have and it["ref"] not in done]
+        held += len(tail.add(run, left))
     if not live:
         run["stops"] = [s for s in run["stops"] if s.get("where") != "none"]
     was = run.get("approved") or {}

@@ -103,9 +103,10 @@ def waits_for(day, strict=False):
     day = str(day)
     since = day if strict else (date.fromisoformat(day) - timedelta(days=LOOKBACK)).isoformat()
     with store.db() as c:
-        rows = c.execute("SELECT item FROM reys_wait WHERE deliver_day>=? AND deliver_day<=? ORDER BY deliver_day, inv_ref",
+        rows = c.execute("SELECT item, deliver_day FROM reys_wait WHERE deliver_day>=? AND deliver_day<=? ORDER BY deliver_day, inv_ref",
                          (since, day)).fetchall()
-    return [it for it in (json.loads(r["item"]) for r in rows) if it.get("firm", "pk") == onec.firm()]
+    got = [dict(json.loads(r["item"]), due=r["deliver_day"]) for r in rows]      # due — на який день її перенесено
+    return [it for it in got if it.get("firm", "pk") == onec.firm()]
 
 
 async def postponed(day: date, known=()):
