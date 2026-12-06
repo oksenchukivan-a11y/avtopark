@@ -6,7 +6,7 @@ try { if (sessionStorage.getItem('wipe')) { localStorage.clear(); sessionStorage
 
 // ===== Налаштування =====
 const FLESPI = 'https://flespi.io';
-const APP_VERSION = 'v107';          // показуємо в шапці — щоб видно було, що отримав свіже
+const APP_VERSION = 'v108';          // показуємо в шапці — щоб видно було, що отримав свіже
 const REFRESH_MS = 15000;          // авто-оновлення кожні 15 с: реакцію на кінець глушіння забезпечує fast-poll, а 10-с базовий темп зʼїдав запас ліміту flespi (ревʼю v74)
 const FAST_REFRESH_MS = 5000;       // прискорений поллінг у вікні щойно-виявленого глушіння
 const FAST_WINDOW_MS = 3 * 60000;   // швидкий режим тримаємо лише перші 3 хв глушіння — довше не варте зайвих запитів (регіональне глушіння в Сумах триває годинами)
@@ -2739,7 +2739,7 @@ async function loadPeriod(el) {
         : (it.pt ? ` data-act="evt" data-lat="${Number(it.pt[0])}" data-lon="${Number(it.pt[1])}" data-t="${esc(lbl)}" style="cursor:pointer"` : '');
       let t1 = '', t2 = it.pt ? '…' : '', pre = '';
       if (it.type === 'speed') { pre = `${fmtDur(it.dur)} понад ${r.spdLimit || 110} км/г`; t2 = pre + (it.pt ? ' · …' : ''); }
-      if (it.type === 'stop')   t1 = `№${it.n} стояв ${fmtDur(it.dur)}`;
+      if (it.type === 'stop')   t1 = `№${it.n} стояв ${fmtDur(it.dur)} <span style="color:var(--dim);font-size:11px">· ${Math.round(it.dur).toLocaleString('uk-UA')} с</span>`;
       if (it.type === 'drive') { t1 = `Їхав ${fmtDur(it.dur)}`; t2 = [it.km!=null?`${it.km} км`:null, it.maxSpd?`до ${it.maxSpd} км/г`:null].filter(Boolean).join(' · '); }
       if (it.type === 'fill')   t1 = `<span style="color:var(--green)">Заправка +${it.l} л</span>${it.after ? ' <span style="color:var(--dim);font-size:11px">· після стоянки</span>' : ''}`;
       if (it.type === 'drain')  t1 = `<span style="color:var(--red)">Злив? −${it.l} л</span>`;
