@@ -6,7 +6,7 @@ try { if (sessionStorage.getItem('wipe')) { localStorage.clear(); sessionStorage
 
 // ===== Налаштування =====
 const FLESPI = 'https://flespi.io';
-const APP_VERSION = 'v106';          // показуємо в шапці — щоб видно було, що отримав свіже
+const APP_VERSION = 'v107';          // показуємо в шапці — щоб видно було, що отримав свіже
 const REFRESH_MS = 15000;          // авто-оновлення кожні 15 с: реакцію на кінець глушіння забезпечує fast-poll, а 10-с базовий темп зʼїдав запас ліміту flespi (ревʼю v74)
 const FAST_REFRESH_MS = 5000;       // прискорений поллінг у вікні щойно-виявленого глушіння
 const FAST_WINDOW_MS = 3 * 60000;   // швидкий режим тримаємо лише перші 3 хв глушіння — довше не варте зайвих запитів (регіональне глушіння в Сумах триває годинами)
@@ -2630,7 +2630,6 @@ async function loadPeriod(el) {
   // перемкнули вкладку АБО закрили панель (closeDetail занулює curDetail) — результат нікому не потрібен
   if (seq !== _loadSeq || !curDetail) return;
 
-  const f = (v,u)=> v!=null ? v.toLocaleString('uk-UA')+' '+u : '—';
   const canOdo = (r.odoSrc === 'can');   // CAN-одометр авто — РЕБ-стійкий; GNSS-одометр трекера під глушінням стоїть
   const jammed = !r.truncated && canOdo && (r.odoKm != null && r.odoKm > 2 && r.gpsKm < r.odoKm*0.5);   // при обрізаних даних порівняння некоректне
   // показуємо, ЯКІ дати реально покриває звіт — інакше «Місяць» (з 1-го числа, на початку місяця
@@ -2667,6 +2666,12 @@ async function loadPeriod(el) {
   if (r.driveSec) tile(fmtHM(r.driveSec), 'У русі', 'var(--green)');
   if (r.maxSpd) tile(`${r.maxSpd} <small>км/г</small>${r.maxSpd > spdLim ? ' ⚠' : ''}`, r.maxSpd > spdLim ? 'Макс · перевищення' : 'Макс. швидкість', r.maxSpd > spdLim ? 'var(--red)' : null);
   if (!md.ev && r.spentL != null && md.fuelPrice) tile(`${Math.round(r.spentL * md.fuelPrice).toLocaleString('uk-UA')} <small>₴</small>`, 'Пальне');
+  if (!md.ev) {
+    tile(r.filledL != null ? `+${r.filledL} <small>л</small>` : '—', 'Залито', r.filledL ? 'var(--green)' : null);
+    tile(r.drainedL != null ? (r.drainedL ? `−${r.drainedL} <small>л</small>` : '0 <small>л</small>') : '—', 'Злито', r.drainedL ? 'var(--red)' : null);
+  }
+  tile(r.standSec ? fmtDur(r.standSec) : '—', 'Стояв');
+  tile(r.gpsKm != null ? `${r.gpsKm.toLocaleString('uk-UA')} <small>км</small>${jammed ? ' ⚠' : ''}` : '—', jammed ? 'GPS-трек · РЕБ' : 'GPS-трек', jammed ? 'var(--yellow)' : null);
   if (r.evKwh != null) tile(`${r.evKwh.toLocaleString('uk-UA')} <small>кВт·год</small>`, 'Заряджено', 'var(--green)');
   if (r.evCost != null) tile(`${r.evCost.toLocaleString('uk-UA')} <small>₴</small>`, 'Зарядка');
   if (md.ev && md.kwhPerKm && md.elPrice && r.odoKm != null && r.odoKm >= 1) {
@@ -2688,10 +2693,6 @@ async function loadPeriod(el) {
       ${(() => { const sp = r.speedings || []; if (!sp.length) return '';
         const tot = r.spdSec || sp.reduce((a,e)=>a+(e.endTs-e.ts),0), mx = Math.max(...sp.map(e=>e.maxSpd));
         return `<div class="row"><span class="k">🚀 Перевищень ліміту ${r.spdLimit || 110}</span><span class="val" style="color:var(--red)">${r.spdCount || sp.length} · разом ${fmtDur(tot)} · до ${mx} км/г</span></div>`; })()}
-      ${!md.ev ? `<div class="row"><span class="k">⛽ Залито</span><span class="val" style="color:var(--green)">${r.filledL!=null?'+'+r.filledL+' л':'—'}</span></div>
-      <div class="row"><span class="k">🔴 Злито</span><span class="val" style="color:${r.drainedL?'var(--red)':'inherit'}">${r.drainedL!=null?(r.drainedL?'−'+r.drainedL+' л':'0 л'):'—'}</span></div>` : ''}
-      <div class="row"><span class="k">🅿️ Стояв</span><span class="val">${r.standSec ? fmtDur(r.standSec) : '—'}</span></div>
-      <div class="row"><span class="k">🛰️ Пробіг по GPS (трек)</span><span class="val">${f(r.gpsKm,'км')}${jammed?' <span style="color:var(--yellow);font-size:11px">⚠ РЕБ</span>':''}</span></div>
       ${(md.ev && !md.batteryKwh && r.evKwh == null) ? `<div class="row"><span class="k">⚡ Заряджено</span><span class="val" style="color:var(--dim);font-size:12px">авто не віддає % батареї — оцінка по пробігу в плитках ↑</span></div>` : ''}
     </div>
 
