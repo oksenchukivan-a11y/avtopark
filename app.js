@@ -6,7 +6,7 @@ try { if (sessionStorage.getItem('wipe')) { localStorage.clear(); sessionStorage
 
 // ===== Налаштування =====
 const FLESPI = 'https://flespi.io';
-const APP_VERSION = 'v105';          // показуємо в шапці — щоб видно було, що отримав свіже
+const APP_VERSION = 'v106';          // показуємо в шапці — щоб видно було, що отримав свіже
 const REFRESH_MS = 15000;          // авто-оновлення кожні 15 с: реакцію на кінець глушіння забезпечує fast-poll, а 10-с базовий темп зʼїдав запас ліміту flespi (ревʼю v74)
 const FAST_REFRESH_MS = 5000;       // прискорений поллінг у вікні щойно-виявленого глушіння
 const FAST_WINDOW_MS = 3 * 60000;   // швидкий режим тримаємо лише перші 3 хв глушіння — довше не варте зайвих запитів (регіональне глушіння в Сумах триває годинами)
@@ -900,7 +900,7 @@ function markerFor(dev, latlon, online, active, gpsLost) {
   const m = dev.metadata || {};
   const short = m.short || dev.name || '';
   const mk = L.marker(latlon, { icon: vehIcon(dev, online, active, gpsLost) });
-  mk.bindTooltip(esc(short), { permanent:true, direction:'right', offset:[16,0], className:'veh-label' });
+  mk.bindTooltip(esc(short), { permanent:true, direction:'auto', offset:[16,0], className:'veh-label' });
   return mk;
 }
 
