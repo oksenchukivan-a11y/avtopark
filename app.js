@@ -6,7 +6,7 @@ try { if (sessionStorage.getItem('wipe')) { localStorage.clear(); sessionStorage
 
 // ===== Налаштування =====
 const FLESPI = 'https://flespi.io';
-const APP_VERSION = 'v108';          // показуємо в шапці — щоб видно було, що отримав свіже
+const APP_VERSION = 'v109';          // показуємо в шапці — щоб видно було, що отримав свіже
 const REFRESH_MS = 15000;          // авто-оновлення кожні 15 с: реакцію на кінець глушіння забезпечує fast-poll, а 10-с базовий темп зʼїдав запас ліміту flespi (ревʼю v74)
 const FAST_REFRESH_MS = 5000;       // прискорений поллінг у вікні щойно-виявленого глушіння
 const FAST_WINDOW_MS = 3 * 60000;   // швидкий режим тримаємо лише перші 3 хв глушіння — довше не варте зайвих запитів (регіональне глушіння в Сумах триває годинами)
@@ -86,16 +86,16 @@ async function api(path, method, body) {
   const attempts = (!method || method === 'GET') ? 3 : 1;
   for (let i = 0; i < attempts; i++) {
     const more = i < attempts - 1;   // після ОСТАННЬОЇ спроби не спимо в жодній гілці — це лише затримувало помилку
+    let tmr;   // таймер чистимо у finally ПІСЛЯ читання тіла: обрив посеред відповіді інакше вішає r.text() назавжди
     try {
       const opt = { method: method || 'GET', headers: { Authorization: 'FlespiToken ' + token() } };
       if (body != null) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
       // таймаут 15 с: підвислий fetch (зміна мережі на iOS) інакше тримає _refreshing=true вічно —
       // застосунок застигав на «оновлюю…» без наступного тика
       const ac = new AbortController();
-      const tmr = setTimeout(() => ac.abort(), 15000);
+      tmr = setTimeout(() => ac.abort(), 15000);
       opt.signal = ac.signal;
-      let r;
-      try { r = await fetch(FLESPI + path, opt); } finally { clearTimeout(tmr); }
+      const r = await fetch(FLESPI + path, opt);
       if (r.status === 401 || r.status === 403) { authSt = r.status; last = 'auth'; if (more) await _sleep(1200*(i+1)); continue; }
       const txt = await r.text();
       let j = null;
@@ -119,7 +119,7 @@ async function api(path, method, body) {
       if (e.fatal) throw e;
       last = (e.name === 'AbortError') ? 'timeout' : e.message;
       if (more) await _sleep(800*(i+1));   // мережа (iOS «Load failed» після зміни мережі) / таймаут — пауза перед повтором
-    }
+    } finally { clearTimeout(tmr); }
   }
   if (last === 'auth') {
     _noteAuthFail(authSt);
@@ -2858,13 +2858,13 @@ function closeDetail(){
 // ===== Оновлення =====
 // Адаптивний інтервал: поки хоч одне авто під РЕБ-глушінням — оновлюємось частіше (FAST_REFRESH_MS),
 // щоб миттєво зловити момент, коли глушіння скінчиться, а не чекати до 15 секунд.
-let timer, _refreshing = false;
+let timer, _refreshing = false, _refreshAt = 0;
 async function refresh() {
   // нова доба при відкритих деталях (повернулись із фону / північ при ввімкненому екрані) — ДО гейта _refreshing,
   // бо підписи вкладок не чекають мережі; у try — збій тут не має зупинити цикл оновлення (таймер нижче)
   try { syncDetailDay(); } catch(e){}
-  if (_refreshing) return;   // не запускаємо другий запит поверх активного — прибирає сплеск при відкритті (кілька тригерів разом)
-  _refreshing = true;
+  if (_refreshing && Date.now() - _refreshAt < 90000) return;   // не запускаємо другий запит поверх активного (сплеск при відкритті); завислий >90 с — не блокує назавжди
+  _refreshing = true; _refreshAt = Date.now();
   try {
     await loadDevices();
     autoFaultsSweep(devCache).catch(()=>{});   // фонове авто-опитування помилок (сам гейтить частоту)
@@ -2882,10 +2882,11 @@ async function refresh() {
   // триває годинами — тоді 3x частіші запити самі забивають ліміт flespi, тому далі повертаємось на норму.
   // І лише НА ХОДУ: на стоянці трекер шле пакет раз на 10–30 хв, а GNSS там часто «прокидається» без фіксу
   // (стан 0→2) — кожне таке пробудження давало 3 хв опитування кожні 5 с без жодного сенсу.
-  const jamSoon = devCache.some(d => {
+  let jamSoon = false;
+  try { jamSoon = devCache.some(d => {
     const t = d.telemetry || {}, js = gnssJamState(t);
     return js > 0 && jamDuration(d.id, js) < FAST_WINDOW_MS && statusOnline(t) && tv(t,'movement.status') === true;
-  });
+  }); } catch(e){}   // виняток тут (до v109) тихо обривав увесь цикл оновлення: setTimeout нижче не виконувався
   clearTimeout(timer);
   timer = setTimeout(refresh, jamSoon ? FAST_REFRESH_MS : REFRESH_MS);
 }
