@@ -10,14 +10,15 @@ try { if (sessionStorage.getItem('wipe')) { localStorage.clear(); sessionStorage
 // тож на телефоні ключа нема і вхід — як в інших наших застосунках. На GitHub Pages лишається flespi (старий шлях).
 const ON_SERVER = /(^|\.)unova\.net\.ua$/.test(location.hostname);
 const FLESPI = ON_SERVER ? location.origin + '/trek' : 'https://flespi.io';
-const APP_VERSION = 'v110';          // показуємо в шапці — щоб видно було, що отримав свіже
+const APP_VERSION = 'v111';          // показуємо в шапці — щоб видно було, що отримав свіже
 const REFRESH_MS = 15000;          // авто-оновлення кожні 15 с: реакцію на кінець глушіння забезпечує fast-poll, а 10-с базовий темп зʼїдав запас ліміту flespi (ревʼю v74)
 const FAST_REFRESH_MS = 5000;       // прискорений поллінг у вікні щойно-виявленого глушіння
 const FAST_WINDOW_MS = 3 * 60000;   // швидкий режим тримаємо лише перші 3 хв глушіння — довше не варте зайвих запитів (регіональне глушіння в Сумах триває годинами)
 // Фізична стеля правдоподібності: стрибок позиції, що вимагає БІЛЬШОЇ швидкості між оновленнями, — це спуф/сміття РЕБ, а не реальний рух. Такі точки на карту не наносимо.
 const MAX_JUMP_KMH = 150;
 const MAX_HDOP = 12;               // геометрія супутників гірша за це — фікс ненадійний (норма 0.5–3; спуф інколи дає абсурдний HDOP)
-const SIM_SUSPECT_MS = 4 * 3600000; // авто мовчить 4+ год, коли інші на звʼязку → підозра на баланс SIM/покриття
+const SIM_SUSPECT_MS = 2 * 3600000; // трекер мовчить 2+ год (заглушена машина однаково шле запис щогодини) → перевірити SIM
+const SIM_KB_HIGH = 20 * 1024, SIM_CONN_HIGH = 300; // трафік сімки за місяць (оцінка приймача): вище — «поповніть»
 const ONLINE_SEC = 600;            // онлайн, якщо дані свіжіші за 10 хв
 const FILL_L = 5;                  // або стрибок > 5 л = заправка (для авто, що дають літри)
 const DRAIN_L = 4;                 // падіння > 4 л при зупинці = злив
@@ -1179,11 +1180,20 @@ function renderCards(devs, enrich) {
     // SIM-підозра: авто довго мовчить, тоді як ІНШІ на звʼязку (отже не РЕБ і не збій flespi, а саме ця сімка/покриття).
     // Баланс НАШИХ сімок дистанційно не читається (FMB003 не вміє USSD) — тому ловимо САМ ФАКТ смерті звʼязку і даємо поповнити в 1 тик.
     const md_ = d.metadata || {};
-    const offMs = (!online && lastTs) ? (Date.now() - lastTs*1000) : null;
-    const othersOnline = devs.some(o => o.id !== d.id && statusOnline(o.telemetry || {}));
-    const simHtml = (offMs != null && offMs > SIM_SUSPECT_MS && othersOnline)
-      ? `<div class="note orange">📵 Звʼязку нема ${fmtDur(offMs/1000)} — перевір баланс SIM${md_.simPhone ? ` ${esc(md_.simPhone)} · <a href="https://oplata.lifecell.ua" target="_blank" rel="noopener" style="color:#3aa0ff">поповнити</a>` : ''}</div>`
-      : '';
+    const offMs = lastTs ? (Date.now() - lastTs*1000) : null;
+    const simLink = md_.simPhone ? ` ${esc(md_.simPhone)} · <a href="https://oplata.lifecell.ua" target="_blank" rel="noopener" style="color:#3aa0ff">поповнити</a>` : '';
+    // трафік сімки за місяць — ОЦІНКА нашого приймача (балансу ми не бачимо, його знає лише кабінет lifecell)
+    const simKb = tv(tel,'trek.sim.month.kb'), simConn = tv(tel,'trek.sim.month.connections');
+    const simHot = (simKb != null && simKb > SIM_KB_HIGH) || (simConn != null && simConn > SIM_CONN_HIGH);
+    const simUse = [simKb != null ? (simKb >= 1024 ? (simKb/1024).toFixed(1).replace('.',',')+' МБ' : Math.round(simKb)+' КБ') : null,
+                    simConn != null ? simConn+' з\'єднань' : null].filter(Boolean).join(', ');
+    let simHtml = '';
+    if (offMs != null && offMs > SIM_SUSPECT_MS)
+      simHtml = `<div class="note red">📵 Трекер мовчить ${fmtDur(offMs/1000)} — перевірте сімку${simLink}</div>`;
+    else if (simHot)
+      simHtml = `<div class="note orange">📶 Сімка витрачає багато (трафік за місяць, оцінка: ${simUse}) — поповніть${simLink}</div>`;
+    else if (md_.simPhone)
+      simHtml = `<div class="note">📱 Сімка ${esc(md_.simPhone)}${simUse ? ` · трафік (оцінка) ${simUse}` : ''}</div>`;
     // до ТО + запас ходу (цінне для користувача — на видноті в картці)
     const sk = serviceKm(tel), rng = vehicleRange(d, tel);
     const infoArr = [];
