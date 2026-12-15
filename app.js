@@ -10,7 +10,7 @@ try { if (sessionStorage.getItem('wipe')) { localStorage.clear(); sessionStorage
 // тож на телефоні ключа нема і вхід — як в інших наших застосунках. На GitHub Pages лишається flespi (старий шлях).
 const ON_SERVER = /(^|\.)unova\.net\.ua$/.test(location.hostname);
 const FLESPI = ON_SERVER ? location.origin + '/trek' : 'https://flespi.io';
-const APP_VERSION = 'v111';          // показуємо в шапці — щоб видно було, що отримав свіже
+const APP_VERSION = 'v112';          // показуємо в шапці — щоб видно було, що отримав свіже
 const REFRESH_MS = 15000;          // авто-оновлення кожні 15 с: реакцію на кінець глушіння забезпечує fast-poll, а 10-с базовий темп зʼїдав запас ліміту flespi (ревʼю v74)
 const FAST_REFRESH_MS = 5000;       // прискорений поллінг у вікні щойно-виявленого глушіння
 const FAST_WINDOW_MS = 3 * 60000;   // швидкий режим тримаємо лише перші 3 хв глушіння — довше не варте зайвих запитів (регіональне глушіння в Сумах триває годинами)
@@ -39,6 +39,15 @@ const TANKS = {};
 // ===== Токен =====
 // на нашому сервері — свій ключ ЛИШЕ НА ЧИТАННЯ (TREK_TOKEN_RO приймача); flespi-ключ — лише для GitHub Pages
 const TOKEN_KEY = ON_SERVER ? 'trek_token' : 'flespi_token';
+// Кнопка «Новий Автопарк 2.0»: відкриває /park/ з тим самим ключем (іконка на екрані iPhone має окреме сховище — так ключ переходить сам)
+if (ON_SERVER) document.addEventListener('DOMContentLoaded', () => { try {
+  const h = document.querySelector('#app header'); if (!h || document.getElementById('newPark')) return;
+  const b = document.createElement('a'); b.id = 'newPark'; b.textContent = 'Новий ›'; b.title = 'Новий Автопарк 2.0';
+  b.style.cssText = 'margin-left:auto;margin-right:8px;padding:6px 10px;border-radius:10px;background:#ff4f00;color:#fff;font-weight:700;font-size:13px;text-decoration:none';
+  b.href = location.origin + '/park/';
+  b.addEventListener('click', e => { const k = localStorage.getItem('trek_token'); if (k) b.href = location.origin + '/park/#k=' + encodeURIComponent(k); });
+  h.insertBefore(b, h.querySelector('[data-act="refresh"]'));
+} catch(e) {} });
 if (ON_SERVER) { try { const st = document.createElement('style'); st.textContent = '[data-act="faults"],[data-act="reboot"]{display:none!important}'; document.head.appendChild(st); } catch(e) {} }
 // посилання з #k=<ключ> приймаємо один раз і одразу прибираємо ключ з адресного рядка та історії
 try {
