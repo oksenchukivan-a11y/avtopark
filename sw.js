@@ -1,7 +1,7 @@
 // Service worker — застосунок ставиться як додаток і працює офлайн.
 // Стратегія: код (html/js) — мережа-перша (оновлення видно одразу), статика — кеш-перша.
 // API flespi НЕ кешуємо — дані завжди свіжі.
-const CACHE = 'avtopark-v109';
+const CACHE = 'avtopark-v110';
 const SHELL_LOCAL = [
   './',
   './index.html',
@@ -45,7 +45,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // дані flespi та геокодування — завжди з мережі, без кешу
-  if (url.includes('flespi.io') || url.includes('nominatim')) {
+  if (url.includes('flespi.io') || url.includes('/trek/') || url.includes('nominatim')) {
     e.respondWith(fetch(e.request).catch(() => new Response('', { status: 503 })));
     return;
   }

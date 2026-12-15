@@ -5,8 +5,12 @@
 try { if (sessionStorage.getItem('wipe')) { localStorage.clear(); sessionStorage.removeItem('wipe'); } } catch(e) {}
 
 // ===== Налаштування =====
-const FLESPI = 'https://flespi.io';
-const APP_VERSION = 'v109';          // показуємо в шапці — щоб видно було, що отримав свіже
+// v110 (15.12.2026): flespi більше не джерело — трекери перейшли на НАШ приймач. Коли застосунок відкрито
+// з нашого домену (inv.unova.net.ua/avtopark/), дані беремо з того ж домену (/trek/), ключ підставляє сервер,
+// тож на телефоні ключа нема і вхід — як в інших наших застосунках. На GitHub Pages лишається flespi (старий шлях).
+const ON_SERVER = /(^|\.)unova\.net\.ua$/.test(location.hostname);
+const FLESPI = ON_SERVER ? location.origin + '/trek' : 'https://flespi.io';
+const APP_VERSION = 'v110';          // показуємо в шапці — щоб видно було, що отримав свіже
 const REFRESH_MS = 15000;          // авто-оновлення кожні 15 с: реакцію на кінець глушіння забезпечує fast-poll, а 10-с базовий темп зʼїдав запас ліміту flespi (ревʼю v74)
 const FAST_REFRESH_MS = 5000;       // прискорений поллінг у вікні щойно-виявленого глушіння
 const FAST_WINDOW_MS = 3 * 60000;   // швидкий режим тримаємо лише перші 3 хв глушіння — довше не варте зайвих запитів (регіональне глушіння в Сумах триває годинами)
@@ -32,7 +36,7 @@ const TRACK_SIMPLIFY_M = 6;         // допуск згладжування т�
 const TANKS = {};
 
 // ===== Токен =====
-function token() { return localStorage.getItem('flespi_token') || ''; }
+function token() { return ON_SERVER ? 'server' : (localStorage.getItem('flespi_token') || ''); }
 function saveToken() {
   const t = document.getElementById('tokenInput').value.trim();
   if (!t) return alert('Встав токен');
@@ -59,7 +63,7 @@ let _authFails = 0, _authFirstAt = 0, _authLastAt = 0, _authProbing = false, _lo
 let _limitUntil = 0;   // 429 від flespi: токен призупинено ~на хвилину — повтори в цей час лише продовжують відмови
 const _sleep = ms => new Promise(res => setTimeout(res, ms));
 function _noteAuthFail(status){
-  if (status !== 401 || _loggingOut) return;
+  if (ON_SERVER || status !== 401 || _loggingOut) return;   // на нашому сервері ключа на телефоні нема — нічого «забувати»
   const n = Date.now();
   if (!_authFirstAt || n - _authLastAt > 120000) { _authFirstAt = n; _authFails = 0; }   // пауза >2 хв = нова серія (iOS приспав застосунок)
   _authLastAt = n;
@@ -79,6 +83,8 @@ function _noteAuthFail(status){
     .finally(() => { clearTimeout(tmr); _authProbing = false; });
 }
 async function api(path, method, body) {
+  // на нашому сервері команди трекерам шле лише сервер (gps_guard бота водія); застосунок тільки читає
+  if (ON_SERVER && method && method !== 'GET') { const er = new Error('команди трекерам шле сервер, не застосунок'); er.fatal = true; throw er; }
   if (Date.now() < _limitUntil) throw new Error('ліміт запитів flespi — зачекай хвилину');
   let last, authSt = 0;
   // POST НЕ повторюємо: повторений /commands-queue ставив 2-3 однакові cpureset,
@@ -413,6 +419,7 @@ function faultsBad(txt){ return /[PBCU][0-9]{3,4}/i.test(txt || ''); }   // у �
 const _appOpenedAt = Date.now();
 const _autoPolling = {};
 async function autoFaultsSweep(devs){
+  if (ON_SERVER) return;   // опитування кодів помилок робить сервер
   // гейт «раз на годину» — у localStorage: кожне відкриття PWA = новий JS-контекст, і лічильник у
   // памʼяті означав би sweep на КОЖНОМУ відкритті (внесок у сплеск запитів → «забагато запитів»)
   const lastAt = +localStorage.getItem('autoFaultsAt') || 0;
@@ -821,6 +828,7 @@ function adblueLevel(tel){ return tv(tel,'can.adblue.level'); }                /
 
 // ===== Перезавантаження трекера (для зависань) =====
 async function rebootTracker(id) {
+  if (ON_SERVER) { alert('Трекер перезавантажує сервер сам, коли бачить зависання (увечері на стоянці або одразу, якщо завис GPS на ходу).'); return; }
   const dev = devCache.find(d => d.id === id);
   const name = dev ? dev.name : '';
   if (!confirm('Надіслати трекеру «' + name + '» команду перезавантаження?\n\nКорисно коли трекер завис. Виконається одразу (якщо на зв\'язку) або щойно відновить зв\'язок.')) return;
