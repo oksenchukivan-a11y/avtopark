@@ -38,6 +38,7 @@ const TANKS = {};
 // ===== Токен =====
 // на нашому сервері — свій ключ ЛИШЕ НА ЧИТАННЯ (TREK_TOKEN_RO приймача); flespi-ключ — лише для GitHub Pages
 const TOKEN_KEY = ON_SERVER ? 'trek_token' : 'flespi_token';
+if (ON_SERVER) { try { const st = document.createElement('style'); st.textContent = '[data-act="faults"],[data-act="reboot"]{display:none!important}'; document.head.appendChild(st); } catch(e) {} }
 // посилання з #k=<ключ> приймаємо один раз і одразу прибираємо ключ з адресного рядка та історії
 try {
   if (ON_SERVER && location.hash.startsWith('#k=')) {
@@ -2446,7 +2447,7 @@ function openDetail(d) {
       : clean ? `<span style="color:#2ecc71">чисто ✅</span>`
       : `<span style="color:var(--dim)">${esc(fc.txt)}</span>`;
     obdRows.push(`<div class="row"><span class="k">🛠️ Авто-перевірка помилок</span><span class="val">${body} <span style="color:var(--dim);font-size:11px">· ${when}</span></span></div>`); })();
-  obdRows.push(`<div class="row"><span class="k">🔍 Живе опитування помилок</span><span class="val"><button class="btn-sm btn" style="padding:7px 12px" data-act="faults" data-id="${Number(d.id)}">Перевірити</button></span></div>`);
+  if (!ON_SERVER) obdRows.push(`<div class="row"><span class="k">🔍 Живе опитування помилок</span><span class="val"><button class="btn-sm btn" style="padding:7px 12px" data-act="faults" data-id="${Number(d.id)}">Перевірити</button></span></div>`);
   obdRows.push(`<div id="faults_${d.id}" class="muted" style="display:none"></div>`);
   const obdBlock = `<div class="section"><h3>Двигун / OBD</h3>${obdRows.join('')}</div>`;
 
@@ -2506,7 +2507,7 @@ function renderNow(d) {
         <div><div class="big">${odo!=null?Math.round(odo).toLocaleString('uk-UA'):'—'}</div><div class="l" style="color:var(--dim);font-size:12px">одометр, км</div></div>
       </div>
       ${diagBlock}
-      <button class="reboot" data-act="reboot" data-id="${Number(d.id)}">🔄 Перезавантажити трекер</button>`;
+      ${ON_SERVER ? '' : `<button class="reboot" data-act="reboot" data-id="${Number(d.id)}">🔄 Перезавантажити трекер</button>`}`;
 
   // простій — ТАК САМО, як на картці (renderCards): з 4-хв липкістю displayActive і для офлайн-авто теж.
   // Раніше тут був голий isActive і «—» для офлайну, а трекер на довгій стоянці якраз засинає (офлайн):
