@@ -36,11 +36,21 @@ const TRACK_SIMPLIFY_M = 6;         // допуск згладжування т�
 const TANKS = {};
 
 // ===== Токен =====
-function token() { return ON_SERVER ? 'server' : (localStorage.getItem('flespi_token') || ''); }
+// на нашому сервері — свій ключ ЛИШЕ НА ЧИТАННЯ (TREK_TOKEN_RO приймача); flespi-ключ — лише для GitHub Pages
+const TOKEN_KEY = ON_SERVER ? 'trek_token' : 'flespi_token';
+// посилання з #k=<ключ> приймаємо один раз і одразу прибираємо ключ з адресного рядка та історії
+try {
+  if (ON_SERVER && location.hash.startsWith('#k=')) {
+    const k = decodeURIComponent(location.hash.slice(3)).trim();
+    if (k) localStorage.setItem(TOKEN_KEY, k);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+} catch(e) {}
+function token() { return localStorage.getItem(TOKEN_KEY) || ''; }
 function saveToken() {
   const t = document.getElementById('tokenInput').value.trim();
   if (!t) return alert('Встав токен');
-  localStorage.setItem('flespi_token', t);
+  localStorage.setItem(TOKEN_KEY, t);
   init();
 }
 function logout() {
@@ -63,20 +73,20 @@ let _authFails = 0, _authFirstAt = 0, _authLastAt = 0, _authProbing = false, _lo
 let _limitUntil = 0;   // 429 від flespi: токен призупинено ~на хвилину — повтори в цей час лише продовжують відмови
 const _sleep = ms => new Promise(res => setTimeout(res, ms));
 function _noteAuthFail(status){
-  if (ON_SERVER || status !== 401 || _loggingOut) return;   // на нашому сервері ключа на телефоні нема — нічого «забувати»
+  if (status !== 401 || _loggingOut) return;
   const n = Date.now();
   if (!_authFirstAt || n - _authLastAt > 120000) { _authFirstAt = n; _authFails = 0; }   // пауза >2 хв = нова серія (iOS приспав застосунок)
   _authLastAt = n;
   if (++_authFails < 3 || n - _authFirstAt < 90000 || _authProbing) return;
   _authProbing = true;   // один контрольний запит, а не хвиля
   const ac = new AbortController(), tmr = setTimeout(() => ac.abort(), 10000);   // завислий запит не блокує перевірку назавжди
-  fetch(FLESPI + '/auth/info', { headers: { Authorization: 'FlespiToken ' + token() }, signal: ac.signal })
+  fetch(FLESPI + (ON_SERVER ? '/gw/devices/all?fields=id' : '/auth/info'), { headers: { Authorization: 'FlespiToken ' + token() }, signal: ac.signal })
     .then(r => {
       if (r.status !== 401) { _authFails = 0; _authFirstAt = 0; return; }   // ключ живий — це був збій
       if (_loggingOut) return;
       _loggingOut = true;
       alert('Токен недійсний — введи ключ заново');
-      try { localStorage.removeItem('flespi_token'); } catch(e){}
+      try { localStorage.removeItem(TOKEN_KEY); } catch(e){}
       location.reload();
     })
     .catch(() => {})
@@ -2904,6 +2914,12 @@ function init() {
   if (!window._actHooked) { window._actHooked = true; document.addEventListener('click', onAct); }   // кнопки (data-act) — до екрана логіну
   if (!token()) {
     document.getElementById('login').classList.remove('hidden');
+    if (ON_SERVER) {   // вхід на нашому сервері: ключ лише на читання, приходить посиланням
+      const ti = document.getElementById('tokenInput'), tn = document.getElementById('tokenNote');
+      if (ti) ti.placeholder = 'ключ застосунку';
+      const tx = document.getElementById('tokenIntro'); if (tx) tx.textContent = 'Потрібен ключ застосунку — один раз.';
+      if (tn) tn.textContent = 'Відкрийте посилання з ключем, яке надіслали в Telegram, або вставте ключ сюди. Він зберігається лише на цьому телефоні й дає тільки перегляд.';
+    }
     document.getElementById('app').classList.add('hidden');
     return;
   }
